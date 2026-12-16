@@ -1,5 +1,5 @@
 import { computeThemeTokens, hexToRgba, type ThemeTokens } from './colorEngine';
-import { scopeSelectors } from './ghlSelectors';
+import { GHL_MENU_ID_MAP, scopeSelectors } from './ghlSelectors';
 import { FONT_OPTIONS, slugifyThemeId, type ThemeConfig } from './schema';
 
 export interface CompileCssOptions {
@@ -104,6 +104,10 @@ ${root} {
   --ag-stage-3: ${tokens.stageColors[2]};
   --ag-stage-4: ${tokens.stageColors[3]};
   --ag-stage-5: ${tokens.stageColors[4]};
+  --app-shell-page: var(--ag-canvas-bg);
+  --app-shell-surface: var(--ag-surface-bg);
+  --app-shell-ring: var(--ag-surface-border);
+  --app-shell-brand: var(--ag-primary);
 }`);
 
   // 2. Typography & Canvas
@@ -181,16 +185,85 @@ ${scopeSelectors(root, 'navItemActive', mode, ' span:not([class*="badge"]):not([
         ? 'brightness(0) invert(1) opacity(1)'
         : imgHoverFilter;
 
-    const tileIconRules =
-      config.menuStyle.iconStyle === 'tiles' || config.menuStyle.iconStyle === 'tiles3d'
-        ? `${root} #sidebar-v2 nav a svg,
-${root} #sidebar-v2 nav a img {
-  background: var(--ag-sidebar-hover);
-  padding: 4px;
-  border-radius: 7px;
-  box-sizing: content-box;
+    const isTileStyle =
+      config.menuStyle.iconStyle === 'tiles' || config.menuStyle.iconStyle === 'tiles3d';
+    const isTiles3d = config.menuStyle.iconStyle === 'tiles3d';
+
+    const perItemTileRules = isTileStyle
+      ? config.menuItems
+          .flatMap((item) => {
+            const ids = GHL_MENU_ID_MAP[item.id] ?? [];
+            if (ids.length === 0) return [];
+            const selectors = ids
+              .flatMap((id) => [`${root} #sidebar-v2 a#${id} img`, `${root} #sidebar-v2 a#${id} svg`])
+              .join(',\n');
+            const bgRule = isTiles3d
+              ? `background: linear-gradient(145deg, ${item.color}, #0F172A) !important;\n  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 3px 8px ${hexToRgba(item.color, 0.35)} !important;`
+              : `background: ${item.color} !important;`;
+            return `${selectors} {\n  ${bgRule}\n}`;
+          })
+          .join('\n\n')
+      : '';
+
+    const iconStyleOverrideRules = isTileStyle
+      ? `${root} #sidebar-v2 nav a img,
+${root} #sidebar-v2 nav a svg,
+${root} [data-testid="sidebar"] nav a svg {
+  width: calc(var(--ag-icon-size) + 8px) !important;
+  height: calc(var(--ag-icon-size) + 8px) !important;
+  padding: 4px !important;
+  border-radius: 7px !important;
+  box-sizing: border-box !important;
+  ${
+    isTiles3d
+      ? `background: linear-gradient(145deg, var(--ag-primary), #0F172A) !important;\n  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 3px 8px ${hexToRgba(tokens.primary, 0.35)} !important;`
+      : 'background: var(--ag-primary) !important;'
+  }
+}
+
+${root} #sidebar-v2 nav a img,
+${root} #sidebar-v2 nav a:hover img,
+${root} #sidebar-v2 nav a .sidebar-image-icon,
+${root} #sidebar-v2 nav a:hover .sidebar-image-icon,
+${scopeSelectors(root, 'navItemActive', mode, ' img')},
+${scopeSelectors(root, 'navItemActive', mode, ' .sidebar-image-icon')} {
+  filter: brightness(0) invert(1) !important;
+}
+
+${root} #sidebar-v2 nav a svg,
+${root} #sidebar-v2 nav a:hover svg,
+${scopeSelectors(root, 'navItemActive', mode, ' svg')} {
+  color: #FFFFFF !important;
+  opacity: 1 !important;
+}
+
+${perItemTileRules}
+
+${root} .v2-collapse #sidebar-v2 nav a img,
+${root} .v2-collapse #sidebar-v2 nav a svg {
+  margin-right: 0 !important;
 }`
-        : '';
+      : config.menuStyle.iconStyle === 'brand'
+        ? `${root} #sidebar-v2 nav a svg,
+${root} #sidebar-v2 nav a i {
+  color: var(--ag-primary) !important;
+  opacity: 1;
+}`
+        : config.menuStyle.iconStyle === 'spectrum'
+          ? config.menuItems
+              .flatMap((item) => {
+                const ids = GHL_MENU_ID_MAP[item.id] ?? [];
+                if (ids.length === 0) return [];
+                const selectors = ids
+                  .flatMap((id) => [
+                    `${root} #sidebar-v2 a#${id} svg`,
+                    `${root} #sidebar-v2 a#${id} i`,
+                  ])
+                  .join(',\n');
+                return `${selectors} {\n  color: ${item.color} !important;\n  opacity: 1;\n}`;
+              })
+              .join('\n\n')
+          : '';
 
     const controlBg = tokens.sidebarIsDark
       ? 'rgba(255, 255, 255, 0.08)'
@@ -256,7 +329,7 @@ ${scopeSelectors(root, 'navItemActive', mode, ' .sidebar-image-icon')} {
   filter: ${imgActiveFilter} !important;
 }
 
-${tileIconRules}
+${iconStyleOverrideRules}
 
 ${scopeSelectors(root, 'sidebarControls', mode)} {
   background: ${controlBg} !important;
@@ -270,8 +343,11 @@ ${scopeSelectors(root, 'sidebarControls', mode, ':hover')} {
   background: ${controlHoverBg} !important;
 }
 
-${root} #sidebar-v2 .hl_switcher-loc-name,
+${root} #sidebar-v2 #location-switcher-sidbar-v2,
+${root} #sidebar-v2 #location-switcher-sidbar-v2 div,
+${root} #sidebar-v2 #location-switcher-sidbar-v2 p,
 ${root} #sidebar-v2 #location-switcher-sidbar-v2 span,
+${root} #sidebar-v2 .hl_switcher-loc-name,
 ${root} #sidebar-v2 #location-switcher-sidbar-v2 svg,
 ${root} #sidebar-v2 #globalSearchOpener span,
 ${root} #sidebar-v2 #globalSearchOpener svg,
@@ -279,11 +355,50 @@ ${root} #sidebar-v2 #quickActions svg {
   color: var(--ag-sidebar-text) !important;
 }
 
+${root} #sidebar-v2 #location-switcher-sidbar-v2 svg path[stroke],
+${root} #sidebar-v2 #location-switcher-sidbar-v2 svg circle[stroke],
+${root} #sidebar-v2 #location-switcher-sidbar-v2 svg line[stroke],
+${root} #sidebar-v2 #location-switcher-sidbar-v2 svg polyline[stroke],
+${root} #sidebar-v2 #location-switcher-sidbar-v2 svg rect[stroke] {
+  stroke: var(--ag-sidebar-text) !important;
+}
+
+${root} #sidebar-v2 #location-switcher-sidbar-v2 svg rect[fill="#fff"],
+${root} #sidebar-v2 #location-switcher-sidbar-v2 svg rect[fill="#ffffff"],
+${root} #sidebar-v2 #location-switcher-sidbar-v2 svg rect[fill="white"] {
+  fill: var(--ag-primary-soft-strong) !important;
+  fill-opacity: 1 !important;
+}
+
 ${root} #sidebar-v2 .divider,
-${root} #sidebar-v2 hr,
 ${root} #sidebar-v2 [id^="sb_divider"] {
+  background-color: transparent !important;
+  border-color: var(--ag-sidebar-border) !important;
+}
+
+${root} #sidebar-v2 hr,
+${root} #sidebar-v2 [id^="sb_divider"] hr,
+${root} #sidebar-v2 [id^="sb_divider"] > div {
   border-color: var(--ag-sidebar-border) !important;
   background-color: var(--ag-sidebar-border) !important;
+  max-height: 1px !important;
+}
+
+${root} #sidebar-v2 .hl_nav-header,
+${root} #sidebar-v2 .hl_nav-header-without-footer {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ag-sidebar-border) transparent;
+}
+
+${root} #sidebar-v2 .hl_nav-header::-webkit-scrollbar,
+${root} #sidebar-v2 .hl_nav-header-without-footer::-webkit-scrollbar {
+  width: 4px;
+}
+
+${root} #sidebar-v2 .hl_nav-header::-webkit-scrollbar-thumb,
+${root} #sidebar-v2 .hl_nav-header-without-footer::-webkit-scrollbar-thumb {
+  background: var(--ag-sidebar-border);
+  border-radius: 99px;
 }
 
 ${root} #sidebar-v2 .v2-collapse,
@@ -307,7 +422,11 @@ ${scopeSelectors(root, 'cardSurface', mode)} {
   box-shadow: var(--ag-surface-shadow) !important;
   backdrop-filter: var(--ag-surface-backdrop);
   transition: box-shadow 180ms ease, border-color 180ms ease, transform 180ms ease;
-}`);
+}${
+    mode === 'production'
+      ? `\n\n${root} .grid-stack-item-content:has(> .hr-card) {\n  background: transparent !important;\n  border: none !important;\n  box-shadow: none !important;\n}`
+      : ''
+  }`);
 
   // 5. Primary Buttons
   let btnRules = `background: var(--ag-btn-bg) !important;\n  color: var(--ag-btn-text) !important;\n  border: 1px solid transparent !important;`;
@@ -319,6 +438,11 @@ ${scopeSelectors(root, 'cardSurface', mode)} {
     btnRules = `background: ${hexToRgba(tokens.buttonBg, 0.14)} !important;\n  color: var(--ag-btn-bg) !important;\n  border: 1px solid ${hexToRgba(tokens.buttonBg, 0.34)} !important;\n  backdrop-filter: blur(10px);`;
   }
 
+  const btnTextColorVar =
+    config.buttonsPrivacy.buttonStyle === 'outline' || config.buttonsPrivacy.buttonStyle === 'glass'
+      ? 'var(--ag-btn-bg)'
+      : 'var(--ag-btn-text)';
+
   sections.push(`${scopeSelectors(root, 'primaryButton', mode)} {
   ${btnRules}
   border-radius: var(--ag-radius-control) !important;
@@ -326,7 +450,11 @@ ${scopeSelectors(root, 'cardSurface', mode)} {
 }
 ${scopeSelectors(root, 'primaryButton', mode, ':hover')} {
   filter: brightness(1.06);
-}`);
+}${
+    mode === 'production'
+      ? `\n${root} .hr-button--primary-type .hr-button__border,\n${root} .hr-button--primary-type .hr-button__state-border,\n${root} .hr-button--primary .hr-button__border,\n${root} .hr-button--primary .hr-button__state-border {\n  border-color: transparent !important;\n}\n${root} .hr-button--primary-type .hr-button__content,\n${root} .hr-button--primary .hr-button__content {\n  color: ${btnTextColorVar} !important;\n}`
+      : ''
+  }`);
 
   // 6. Conversations Outbound Bubble
   sections.push(`${scopeSelectors(root, 'conversationsOutbound', mode)} {
@@ -356,13 +484,23 @@ ${scopeSelectors(root, 'primaryButton', mode, ':hover')} {
           ? `background: ${hexToRgba(tokens.primary, 0.04)} !important;\n  border: 1px solid ${hexToRgba(tokens.primary, 0.16)} !important;`
           : `border: 1px solid var(--ag-surface-border) !important;`;
 
+    const progressiveStageRules =
+      mode === 'production' && config.opportunities.progressiveStageColors
+        ? [1, 2, 3, 4, 5]
+            .map(
+              (idx) =>
+                `${root} .crm-opportunities-board > .stage-column-transition:nth-child(5n+${idx}) .crm-opportunities-stage-header,\n${root} .opportunities-scroll > div:nth-child(5n+${idx}) .stage-header {\n  border-top: 3px solid var(--ag-stage-${idx}) !important;\n}`
+            )
+            .join('\n')
+        : '';
+
     sections.push(`${scopeSelectors(root, 'opportunityStageHeader', mode)} {
   ${headerStyle}
 }
 ${scopeSelectors(root, 'opportunityCard', mode)} {
   border-radius: var(--ag-radius-card) !important;
   ${cardStyle}
-}`);
+}${progressiveStageRules ? `\n${progressiveStageRules}` : ''}`);
   }
 
   // 8. Login Page

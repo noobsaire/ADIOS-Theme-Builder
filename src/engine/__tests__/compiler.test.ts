@@ -268,9 +268,70 @@ describe('GHL v2 layout fixes and AppUtils SPA integration', () => {
     expect(formatted.js).toContain('data-ghl-location-id');
     expect(formatted.js).toContain('data-custom-injected');
     expect(formatted.js).toContain('.nav-title');
+    expect(formatted.js).toContain('#template-power-dialer');
     expect(formatted.js).toContain('host.insertBefore(btn, host.firstChild)');
 
     expect(() => new Function(formatted.js)).not.toThrow();
     expect(() => new Function(compact.js)).not.toThrow();
+  });
+
+  it('targets HighRise (.hr-*) and Switchyard (.pmd-app/.app-shell) New UI selectors and prevents logo pollution', () => {
+    expect(GHL_SELECTORS.cardSurface.modern).toContain('.hr-card');
+    expect(GHL_SELECTORS.primaryButton.modern).toContain('.hr-button--primary-type');
+    expect(GHL_SELECTORS.primaryButton.modern).toContain('.hr-button--primary');
+    expect(GHL_SELECTORS.primaryButton.classic).toContain('.btn.btn-primary:not(.btn-circle)');
+    expect(GHL_SELECTORS.dashboardMain.modern).toContain('#location-dashboard');
+    expect(GHL_SELECTORS.dashboardMain.modern).toContain('.hr-wrapper-container');
+    expect(GHL_SELECTORS.opportunitiesBoard.modern).toContain('.crm-opportunities-board');
+    expect(GHL_SELECTORS.opportunityStageHeader.modern).toContain('.crm-opportunities-stage-header');
+    expect(GHL_SELECTORS.opportunityCard.modern).toContain('.crm-opportunities-card');
+    expect(GHL_SELECTORS.piiTargets.modern).toContain('a[data-tour="opp-card-name"]');
+    expect(GHL_MENU_ID_MAP['ai-agents']).toContain('sb_vibe');
+
+    const cfg = createDefaultThemeConfig();
+    cfg.id = 'new-ui-test';
+    const out = compileTheme(cfg, { mode: 'production', compact: false });
+
+    expect(out.css).toContain('--app-shell-page: var(--ag-canvas-bg)');
+    expect(out.css).toContain('--app-shell-surface: var(--ag-surface-bg)');
+    expect(out.css).toContain('--app-shell-ring: var(--ag-surface-border)');
+    expect(out.css).toContain('--app-shell-brand: var(--ag-primary)');
+    expect(out.css).toContain('.grid-stack-item-content:has(> .hr-card)');
+    expect(out.css).toContain('.hr-button--primary-type .hr-button__border');
+    expect(out.css).toContain('.crm-opportunities-board > .stage-column-transition:nth-child(5n+1) .crm-opportunities-stage-header');
+    expect(out.css).toContain('var(--ag-stage-5)');
+    expect(out.css).toContain('#location-switcher-sidbar-v2 svg path[stroke]');
+    expect(out.css).toContain('#location-switcher-sidbar-v2 svg rect[fill="#fff"]');
+    expect(out.css).toContain('background-color: transparent !important');
+    expect(out.css).toContain('scrollbar-width: thin');
+    expect(out.css).toContain('linear-gradient(145deg,');
+    expect(out.css).toContain('#sidebar-v2 a#sb_dashboard img');
+    expect(out.css).not.toMatch(/#sidebar-v2\s+img\b/);
+  });
+
+  it('emits solid tiles icon styling when iconStyle is tiles and fixes sidebar ordering & welcome banner parity in JS', () => {
+    const cfg = createDefaultThemeConfig();
+    cfg.id = 'tiles-and-banner-test';
+    cfg.menuStyle.iconStyle = 'tiles';
+    const out = compileTheme(cfg, { mode: 'production', compact: false });
+    const compact = compileTheme(cfg, { mode: 'production', compact: true });
+    const hosted = compileHostedScript([cfg], { slug: 'tiles-and-banner-test', compact: true });
+
+    expect(out.css).toContain('background: var(--ag-primary) !important');
+    expect(out.css).toContain('#sidebar-v2 a#sb_dashboard img');
+    expect(out.css).not.toContain('linear-gradient(145deg, var(--ag-primary)');
+
+    expect(out.js).toContain('.pmd-app, .app-shell, .hr-wrapper-container');
+    expect(out.js).toContain("child.id === 'sb_ask-ai'");
+    expect(out.js).toContain('String(100 + c)');
+    expect(out.js).toContain('data-ag-banner-link');
+    expect(out.js).toContain('contacts/smart_list/All');
+    expect(out.js).toContain('opportunities/list');
+    expect(out.js).toContain('sanitizeBannerPhotoUrl');
+    expect(out.js).toContain('margin:12px 16px 14px;');
+
+    expect(() => new Function(out.js)).not.toThrow();
+    expect(() => new Function(compact.js)).not.toThrow();
+    expect(() => new Function(hosted.hostedJs)).not.toThrow();
   });
 });

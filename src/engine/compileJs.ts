@@ -245,7 +245,7 @@ export function compileBundleJs(
     }
 
     function detectLayout() {
-      if (document.querySelector('[data-testid="sidebar"], .v2-sidebar, aside.hl-v2-nav')) {
+      if (document.querySelector('[data-testid="sidebar"], .v2-sidebar, aside.hl-v2-nav, .pmd-app, .app-shell, .hr-wrapper-container')) {
         return 'modern';
       }
       return 'classic';
@@ -301,6 +301,9 @@ export function compileBundleJs(
     function renderPrivacyButtonContent(btn, isOn) {
       var eyeSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
       btn.innerHTML = eyeSvg + '<span>' + (isOn ? 'Privacy: ON' : 'Privacy') + '</span>';
+      btn.style.borderColor = isOn ? 'var(--ag-primary,#4F46E5)' : 'var(--ag-surface-border,#cbd5e1)';
+      btn.style.background = isOn ? 'var(--ag-primary-soft,rgba(79,70,229,0.12))' : 'var(--ag-surface-bg,#fff)';
+      btn.style.color = isOn ? 'var(--ag-primary,#4F46E5)' : 'var(--ag-text-primary,#0f172a)';
     }
 
     function mountPrivacyEye(theme) {
@@ -319,7 +322,7 @@ export function compileBundleJs(
       btn.setAttribute('data-custom-injected', 'true');
       btn.type = 'button';
       btn.title = 'Toggle Privacy Blur (AD-IOS)';
-      btn.style.cssText = 'display:inline-flex;align-items:center;gap:5px;flex-shrink:0;white-space:nowrap;height:30px;margin-right:8px;padding:0 10px;border-radius:999px;border:1px solid var(--ag-surface-border,#cbd5e1);background:var(--ag-surface-bg,#fff);color:var(--ag-text-primary,#0f172a);font-size:12px;font-weight:600;cursor:pointer;line-height:1;';
+      btn.style.cssText = 'display:inline-flex;align-items:center;gap:5px;flex-shrink:0;white-space:nowrap;height:30px;margin-right:4px;padding:0 10px;border-radius:999px;border:1px solid var(--ag-surface-border,#cbd5e1);background:var(--ag-surface-bg,#fff);color:var(--ag-text-primary,#0f172a);font-size:12px;font-weight:600;cursor:pointer;line-height:1;';
 
       readPrivacyState(function (isOn) {
         document.documentElement.setAttribute('data-ag-privacy', isOn ? 'on' : 'off');
@@ -333,11 +336,20 @@ export function compileBundleJs(
         renderPrivacyButtonContent(btn, next);
       });
 
-      if (host.firstChild) {
+      var anchor = host.querySelector('#template-power-dialer, #hl_header--copilot-icon, #canny_logs-toggle, #recent_activities-toggle, #hl_header--help-icon, .hl_header--dropdown');
+      if (anchor && anchor.parentNode === host) {
+        host.insertBefore(btn, anchor);
+      } else if (host.firstChild) {
         host.insertBefore(btn, host.firstChild);
       } else {
         host.appendChild(btn);
       }
+    }
+
+    function sanitizeBannerPhotoUrl(rawUrl) {
+      var trimmed = String(rawUrl || '').trim();
+      if (!/^(?:https?:\\/\\/|data:image\\/)/i.test(trimmed)) return '';
+      return trimmed.replace(/["'()\\\\]/g, '');
     }
 
     function mountWelcomeBanner(theme, ctx) {
@@ -353,17 +365,34 @@ export function compileBundleJs(
       var userEl = document.querySelector('.hl_header--profile-name, [data-testid="user-name"]');
       var domName = userEl && userEl.textContent ? userEl.textContent.trim().split(/\\s+/)[0] : '';
       var firstName = cachedUserFirstName || domName || 'there';
-      var hour = new Date().getHours();
+      var now = new Date();
+      var hour = now.getHours();
       var greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+      var dateLabel = now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
       var subtitle = (theme.welcomeBanner.subtitle || '')
         .replace(/\\{agency\\}/g, theme.brand.name || 'your agency')
         .replace(/\\{user\\}/g, firstName);
 
-      var pad = theme.welcomeBanner.height === 'compact' ? '14px 20px' : theme.welcomeBanner.height === 'tall' ? '32px 28px' : '22px 24px';
-      var clockText = theme.welcomeBanner.showClock
-        ? new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      var banner = theme.welcomeBanner;
+      var pad = banner.height === 'compact' ? '14px 20px' : banner.height === 'tall' ? '32px 28px' : '22px 24px';
+      var clockText = banner.showClock
+        ? now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         : '';
-      var sig = [theme.key, firstName, greeting, subtitle, pad, clockText].join('|');
+      var safePhoto = banner.design === 'photo' ? sanitizeBannerPhotoUrl(banner.photoUrl) : '';
+      var sig = [
+        theme.key,
+        ctx.locationId || '',
+        firstName,
+        greeting,
+        dateLabel,
+        subtitle,
+        pad,
+        clockText,
+        banner.layout || 'split',
+        banner.design || 'aurora-mesh',
+        banner.iconOnlyLinks ? '1' : '0',
+        safePhoto,
+      ].join('|');
 
       if (!existing) {
         existing = document.createElement('div');
@@ -374,19 +403,130 @@ export function compileBundleJs(
         return;
       }
 
-      existing.setAttribute('data-ag-sig', sig);
-      existing.style.cssText = 'margin-bottom:18px;padding:' + pad + ';border-radius:var(--ag-radius-card,13px);background:var(--ag-banner-gradient);color:var(--ag-on-banner,#fff);display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;box-shadow:0 12px 30px -12px rgba(15,23,42,0.32);';
-      existing.innerHTML =
-        '<div><div style="font-size:20px;font-weight:700;letter-spacing:-0.01em;">' +
-        escapeHtml(greeting + ', ' + firstName) +
-        '</div><div style="font-size:13px;opacity:0.88;margin-top:4px;">' +
-        escapeHtml(subtitle) +
-        '</div></div>' +
-        (clockText
-          ? '<div style="font-size:13px;font-weight:600;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,0.16);backdrop-filter:blur(8px);">' +
+      if (existing.getAttribute('data-ag-banner-bound') !== '1') {
+        existing.setAttribute('data-ag-banner-bound', '1');
+        existing.addEventListener('click', function (ev) {
+          var link = ev.target && ev.target.closest ? ev.target.closest('a[data-ag-banner-link]') : null;
+          if (!link) return;
+          var href = link.getAttribute('href');
+          if (!href) return;
+          ev.preventDefault();
+          navigateSpa(href);
+        });
+      }
+
+      var isLightTint = banner.design === 'soft-tint';
+      var isCentered = banner.layout === 'centered';
+      var isSpotlight = banner.layout === 'spotlight';
+      var isDock = banner.layout === 'dock';
+      var bannerBg = safePhoto
+        ? 'linear-gradient(135deg,rgba(15,23,42,0.72),rgba(15,23,42,0.45)),url("' + safePhoto + '") center/cover'
+        : 'var(--ag-banner-gradient)';
+      var bannerFg = isLightTint ? '#0F172A' : 'var(--ag-on-banner,#fff)';
+      var pillBg = isLightTint ? 'rgba(15,23,42,0.08)' : 'rgba(255,255,255,0.16)';
+
+      var locBase = ctx.locationId ? '/v2/location/' + encodeURIComponent(ctx.locationId) + '/' : '/';
+      var quickLinks = [
+        {
+          label: 'Contacts',
+          href: locBase + 'contacts/smart_list/All',
+          svg: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+        },
+        {
+          label: 'Inbox',
+          href: locBase + 'conversations/conversations',
+          svg: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+        },
+        {
+          label: 'Calendar',
+          href: locBase + 'calendars/view',
+          svg: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>',
+        },
+        {
+          label: 'Pipeline',
+          href: locBase + 'opportunities/list',
+          svg: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="5" height="16" x="3" y="4" rx="1"/><rect width="5" height="10" x="10" y="4" rx="1"/><rect width="5" height="13" x="17" y="4" rx="1"/></svg>',
+        },
+      ];
+
+      var linksHtml = quickLinks
+        .map(function (ql) {
+          var linkPad = banner.iconOnlyLinks ? '7px' : '6px 11px';
+          return (
+            '<a data-ag-banner-link="1" href="' +
+            escapeHtml(ql.href) +
+            '" title="' +
+            escapeHtml(ql.label) +
+            '" style="display:inline-flex;align-items:center;gap:5px;padding:' +
+            linkPad +
+            ';border-radius:999px;background:' +
+            pillBg +
+            ';color:' +
+            bannerFg +
+            ';font-size:11.5px;font-weight:600;text-decoration:none;backdrop-filter:blur(6px);line-height:1.2;">' +
+            ql.svg +
+            (banner.iconOnlyLinks ? '' : '<span>' + escapeHtml(ql.label) + '</span>') +
+            '</a>'
+          );
+        })
+        .join('');
+
+      var spotlightClockHtml =
+        isSpotlight && clockText
+          ? '<div style="padding:10px 14px;border-radius:12px;background:' +
+            pillBg +
+            ';backdrop-filter:blur(8px);font-weight:800;font-size:18px;line-height:1;">' +
             escapeHtml(clockText) +
             '</div>'
-          : '');
+          : '';
+
+      var inlineClockHtml =
+        !isSpotlight && clockText
+          ? '<span style="font-size:12px;font-weight:700;padding:6px 11px;border-radius:999px;background:' +
+            pillBg +
+            ';backdrop-filter:blur(6px);line-height:1.2;">' +
+            escapeHtml(clockText) +
+            '</span>'
+          : '';
+
+      var actionsStyle =
+        'display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:' +
+        (isCentered ? 'center' : 'flex-end') +
+        ';' +
+        (isDock ? 'padding:6px 8px;border-radius:999px;background:' + pillBg + ';' : '');
+
+      existing.setAttribute('data-ag-sig', sig);
+      existing.style.cssText =
+        'margin:12px 16px 14px;padding:' +
+        pad +
+        ';border-radius:var(--ag-radius-card,13px);background:' +
+        bannerBg +
+        ';color:' +
+        bannerFg +
+        ';display:flex;flex-direction:' +
+        (isCentered ? 'column' : 'row') +
+        ';align-items:center;justify-content:' +
+        (isCentered ? 'center' : 'space-between') +
+        ';text-align:' +
+        (isCentered ? 'center' : 'left') +
+        ';gap:14px;flex-wrap:wrap;box-shadow:0 12px 30px -12px rgba(15,23,42,0.32);';
+      existing.innerHTML =
+        spotlightClockHtml +
+        '<div style="min-width:0;"><div style="font-size:10.5px;font-weight:700;letter-spacing:0.09em;opacity:0.78;text-transform:uppercase;">' +
+        escapeHtml(dateLabel) +
+        '</div><div style="font-size:' +
+        (banner.height === 'compact' ? '18px' : '21px') +
+        ';font-weight:800;letter-spacing:-0.02em;margin-top:2px;">' +
+        escapeHtml(greeting + ', ' + firstName) +
+        '</div><div style="font-size:12.5px;opacity:0.88;margin-top:3px;">' +
+        escapeHtml(subtitle) +
+        '</div></div>' +
+        '<div style="' +
+        actionsStyle +
+        '">' +
+        inlineClockHtml +
+        linksHtml +
+        '</div>';
     }
 
     function findNavLabelElement(link) {
@@ -424,6 +564,7 @@ export function compileBundleJs(
       }
       if (!links.length) return;
 
+      var matchedChildren = [];
       theme.menuItems.forEach(function (item) {
         var knownIds = MENU_ID_MAP[item.id] || [];
         var match = null;
@@ -445,11 +586,27 @@ export function compileBundleJs(
         if (!match) return;
         match.style.display = item.visible ? '' : 'none';
         match.style.order = String(item.order);
+        if (matchedChildren.indexOf(match) === -1) matchedChildren.push(match);
         var labelEl = findNavLabelElement(match);
-        if (labelEl && item.label && labelEl.textContent !== item.label) {
+        if (labelEl && item.label && item.label !== item.defaultLabel && labelEl.textContent !== item.label) {
           labelEl.textContent = item.label;
         }
       });
+
+      if (theme.layout.navMode !== 'topbar') {
+        for (var n = 0; n < navLists.length; n++) {
+          var kids = navLists[n].children;
+          for (var c = 0; c < kids.length; c++) {
+            var child = kids[c];
+            if (matchedChildren.indexOf(child) !== -1) continue;
+            if (child.id === 'sb_ask-ai') {
+              child.style.order = '-1';
+            } else {
+              child.style.order = String(100 + c);
+            }
+          }
+        }
+      }
     }
 
     function attachFlyouts(theme, ctx) {
