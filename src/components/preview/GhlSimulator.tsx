@@ -87,7 +87,6 @@ const PART_TO_KEY: Record<string, GhlPartKey> = {
 export function GhlSimulator() {
   const config = useThemeStore((s) => s.config);
   const previewRoute = useThemeStore((s) => s.previewRoute);
-  const ghlLayout = useThemeStore((s) => s.ghlLayout);
   const privacyActive = useThemeStore((s) => s.privacyActive);
   const inspectorMode = useThemeStore((s) => s.inspectorMode);
   const setPreviewRoute = useThemeStore((s) => s.setPreviewRoute);
@@ -292,28 +291,6 @@ export function GhlSimulator() {
         </nav>
       ) : (
         <>
-          {/* New Design Experience Leftmost Recents Rail */}
-          {ghlLayout === 'modern' && (
-            <div className="sim-modern-rail" aria-label="Recent sub-accounts">
-              <div
-                className="sim-rail-avatar"
-                style={{ background: tokens.brandGradient }}
-                title={config.brand.name}
-              >
-                {initials}
-              </div>
-              <div className="sim-rail-avatar" style={{ background: '#0EA5E9' }} title="Rivera Dental">
-                RD
-              </div>
-              <div className="sim-rail-avatar" style={{ background: '#10B981' }} title="Northstar Solar">
-                NS
-              </div>
-              <div className="sim-rail-avatar" style={{ background: '#F59E0B' }} title="Apex Legal">
-                AL
-              </div>
-            </div>
-          )}
-
           {/* Sidebar */}
           <aside data-ghl-part="sidebar" className="sim-sidebar">
             <div className="sim-brand-head">
@@ -371,19 +348,12 @@ export function GhlSimulator() {
             </div>
 
             <nav data-ghl-part="sidebar-nav" className="sim-nav-list">
-              {ghlLayout === 'modern' && <div className="sim-nav-group">Core CRM</div>}
-              {visibleItems.map((item, index) => {
+              {visibleItems.map((item) => {
                 const isActive =
                   previewRoute === item.route &&
                   (item.id === previewRoute || (previewRoute === 'dashboard' && item.id === 'dashboard'));
                 return (
                   <div key={item.id}>
-                    {ghlLayout === 'modern' && index === 6 && (
-                      <div className="sim-nav-group">Growth & AI</div>
-                    )}
-                    {ghlLayout === 'modern' && index === 11 && (
-                      <div className="sim-nav-group">Workspace</div>
-                    )}
                     <button
                       type="button"
                       data-ghl-part="nav-item"
@@ -434,20 +404,6 @@ export function GhlSimulator() {
             <span style={{ fontWeight: 700, fontSize: 14.5 }}>
               {ROUTE_TITLES[previewRoute]}
             </span>
-            {ghlLayout === 'modern' && (
-              <span
-                style={{
-                  fontSize: 10,
-                  fontWeight: 600,
-                  padding: '2px 7px',
-                  borderRadius: 999,
-                  background: tokens.primarySoft,
-                  color: tokens.primary,
-                }}
-              >
-                New Design
-              </span>
-            )}
           </div>
 
           <div data-ghl-part="header-actions" className="sim-header-actions">
@@ -529,7 +485,7 @@ function InspectorPill({ part }: { part: string }) {
       <span>{entry ? entry.label : part}</span>
       {entry && (
         <span style={{ opacity: 0.72, fontFamily: 'monospace', fontSize: 10 }}>
-          {entry.classic[0]} · {entry.modern[0]}
+          {[entry.shell[0], entry.surfaces[0]].filter(Boolean).join(' · ')}
         </span>
       )}
     </div>

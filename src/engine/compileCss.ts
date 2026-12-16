@@ -196,10 +196,7 @@ ${scopeSelectors(root, 'navItemActive', mode, ' span:not([class*="badge"]):not([
             const ids = GHL_MENU_ID_MAP[item.id] ?? [];
             if (ids.length === 0) return [];
             const selectors = ids
-              .flatMap((id) => [
-                `${root} #sidebar-v2 a#${id}:has(> img)::before`,
-                `${root} #sidebar-v2 a#${id} svg`,
-              ])
+              .map((id) => `${root} #sidebar-v2 a#${id}:has(> img)::before`)
               .join(',\n');
             const bgRule = isTiles3d
               ? `background: linear-gradient(145deg, ${item.color}, #0F172A) !important;\n  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 3px 8px ${hexToRgba(item.color, 0.35)} !important;`
@@ -242,43 +239,42 @@ ${root} #sidebar-v2 nav a:has(> img) > img {
   filter: brightness(0) invert(1) !important;
 }
 
-${root} #sidebar-v2 nav a svg,
-${root} [data-testid="sidebar"] nav a svg {
+${root} #sidebar-v2 nav a span:has(> i) {
+  /* Overrides Tailwind h-5/w-5 on custom-link icon wrapper so <i> gets matching tile */
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
   width: calc(var(--ag-icon-size) + 8px) !important;
   height: calc(var(--ag-icon-size) + 8px) !important;
-  padding: 4px !important;
+  flex: 0 0 calc(var(--ag-icon-size) + 8px) !important;
   border-radius: 7px !important;
   box-sizing: border-box !important;
   ${defaultTileBgRule}
+  transition: transform 150ms ease, box-shadow 150ms ease !important;
 }
 
 ${root} #sidebar-v2 nav a:has(> img) > img,
 ${root} #sidebar-v2 nav a:has(> img):hover > img,
-${root} #sidebar-v2 nav a .sidebar-image-icon,
-${root} #sidebar-v2 nav a:hover .sidebar-image-icon,
-${scopeSelectors(root, 'navItemActive', mode, ' img')},
-${scopeSelectors(root, 'navItemActive', mode, ' .sidebar-image-icon')} {
+${scopeSelectors(root, 'navItemActive', mode, ' img')} {
   filter: brightness(0) invert(1) !important;
   background: transparent !important;
   box-shadow: none !important;
 }
 
-${root} #sidebar-v2 nav a svg,
-${root} #sidebar-v2 nav a:hover svg,
-${scopeSelectors(root, 'navItemActive', mode, ' svg')} {
+${root} #sidebar-v2 nav a i,
+${root} #sidebar-v2 nav a:hover i,
+${scopeSelectors(root, 'navItemActive', mode, ' i')} {
   color: #FFFFFF !important;
   opacity: 1 !important;
 }
 
 ${perItemTileRules}
 
-${root} .v2-collapse #sidebar-v2 nav a img,
-${root} .v2-collapse #sidebar-v2 nav a svg {
+${root} .v2-collapse #sidebar-v2 nav a img {
   margin-right: 0 !important;
 }`
       : config.menuStyle.iconStyle === 'brand'
-        ? `${root} #sidebar-v2 nav a svg,
-${root} #sidebar-v2 nav a i {
+        ? `${root} #sidebar-v2 nav a i {
   color: var(--ag-primary) !important;
   opacity: 1;
 }`
@@ -288,10 +284,7 @@ ${root} #sidebar-v2 nav a i {
                 const ids = GHL_MENU_ID_MAP[item.id] ?? [];
                 if (ids.length === 0) return [];
                 const selectors = ids
-                  .flatMap((id) => [
-                    `${root} #sidebar-v2 a#${id} svg`,
-                    `${root} #sidebar-v2 a#${id} i`,
-                  ])
+                  .map((id) => `${root} #sidebar-v2 a#${id} i`)
                   .join(',\n');
                 return `${selectors} {\n  color: ${item.color} !important;\n  opacity: 1;\n}`;
               })
@@ -305,60 +298,37 @@ ${root} #sidebar-v2 nav a i {
       ? 'rgba(255, 255, 255, 0.14)'
       : 'rgba(15, 23, 42, 0.09)';
 
-    sections.push(`${root} #sidebar-v2 nav a svg,
-${root} #sidebar-v2 nav a img,
-${root} [data-testid="sidebar"] nav a svg {
+    sections.push(`${root} #sidebar-v2 nav a img {
   width: var(--ag-icon-size);
   height: var(--ag-icon-size);
   flex-shrink: 0;
 }
 
-${root} #sidebar-v2 nav a svg,
-${root} #sidebar-v2 nav a i,
-${root} [data-testid="sidebar"] nav a svg {
+${root} #sidebar-v2 nav a i {
   color: var(--ag-sidebar-text) !important;
   opacity: 0.88;
 }
 
-${root} #sidebar-v2 nav a svg[fill]:not([fill="none"]),
-${root} #sidebar-v2 nav a svg path[fill]:not([fill="none"]),
-${root} [data-testid="sidebar"] nav a svg path[fill]:not([fill="none"]) {
-  fill: currentColor !important;
-}
-
-${root} #sidebar-v2 nav a svg path[stroke]:not([stroke="none"]),
-${root} [data-testid="sidebar"] nav a svg path[stroke]:not([stroke="none"]) {
-  stroke: currentColor !important;
-}
-
-${root} #sidebar-v2 nav a:hover svg,
-${root} #sidebar-v2 nav a:hover i,
-${root} [data-testid="sidebar"] nav a:hover svg {
+${root} #sidebar-v2 nav a:hover i {
   color: var(--ag-sidebar-active-text) !important;
   opacity: 1;
 }
 
-${scopeSelectors(root, 'navItemActive', mode, ' svg')},
 ${scopeSelectors(root, 'navItemActive', mode, ' i')} {
   color: ${activeTextVar} !important;
   opacity: 1;
 }
 
-${root} #sidebar-v2 nav a img,
-${root} #sidebar-v2 nav a .sidebar-image-icon,
-${root} [data-testid="sidebar"] nav a img {
+${root} #sidebar-v2 nav a img {
   filter: ${imgBaseFilter} !important;
   transition: filter 150ms ease;
 }
 
-${root} #sidebar-v2 nav a:hover img,
-${root} #sidebar-v2 nav a:hover .sidebar-image-icon,
-${root} [data-testid="sidebar"] nav a:hover img {
+${root} #sidebar-v2 nav a:hover img {
   filter: ${imgHoverFilter} !important;
 }
 
-${scopeSelectors(root, 'navItemActive', mode, ' img')},
-${scopeSelectors(root, 'navItemActive', mode, ' .sidebar-image-icon')} {
+${scopeSelectors(root, 'navItemActive', mode, ' img')} {
   filter: ${imgActiveFilter} !important;
 }
 
@@ -417,19 +387,16 @@ ${root} #sidebar-v2 [id^="sb_divider"] > div {
   max-height: 1px !important;
 }
 
-${root} #sidebar-v2 .hl_nav-header,
-${root} #sidebar-v2 .hl_nav-header-without-footer {
+${root} #sidebar-v2 .hl_nav-header {
   scrollbar-width: thin;
   scrollbar-color: var(--ag-sidebar-border) transparent;
 }
 
-${root} #sidebar-v2 .hl_nav-header::-webkit-scrollbar,
-${root} #sidebar-v2 .hl_nav-header-without-footer::-webkit-scrollbar {
+${root} #sidebar-v2 .hl_nav-header::-webkit-scrollbar {
   width: 4px;
 }
 
-${root} #sidebar-v2 .hl_nav-header::-webkit-scrollbar-thumb,
-${root} #sidebar-v2 .hl_nav-header-without-footer::-webkit-scrollbar-thumb {
+${root} #sidebar-v2 .hl_nav-header::-webkit-scrollbar-thumb {
   background: var(--ag-sidebar-border);
   border-radius: 99px;
 }
@@ -587,8 +554,7 @@ ${
 
   // 11. Top-Bar Mode (Production)
   if (mode === 'production' && config.layout.navMode === 'topbar') {
-    sections.push(`${root}[data-ag-topbar="true"] #sidebar-v2,
-${root}[data-ag-topbar="true"] [data-testid="sidebar"] {
+    sections.push(`${root}[data-ag-topbar="true"] #sidebar-v2 {
   position: fixed !important;
   top: 0 !important;
   left: 0 !important;
@@ -608,8 +574,7 @@ ${root}[data-ag-topbar="true"] [data-testid="sidebar"] {
   border-bottom: 1px solid var(--ag-sidebar-border) !important;
 }
 
-${root}[data-ag-topbar="true"] #sidebar-v2 .hl_nav-header,
-${root}[data-ag-topbar="true"] #sidebar-v2 .hl_nav-header-without-footer {
+${root}[data-ag-topbar="true"] #sidebar-v2 .hl_nav-header {
   display: flex !important;
   flex-direction: row !important;
   align-items: center !important;
@@ -622,9 +587,7 @@ ${root}[data-ag-topbar="true"] #sidebar-v2 .hl_nav-header-without-footer {
 }
 
 ${root}[data-ag-topbar="true"] #sidebar-v2 .hl_nav-header > nav,
-${root}[data-ag-topbar="true"] #sidebar-v2 .hl_nav-header-without-footer > nav,
-${root}[data-ag-topbar="true"] #sidebar-v2 .hl_nav-settings > nav,
-${root}[data-ag-topbar="true"] [data-testid="sidebar"] nav {
+${root}[data-ag-topbar="true"] #sidebar-v2 .hl_nav-settings > nav {
   display: flex !important;
   flex-direction: row !important;
   flex-wrap: nowrap !important;
@@ -633,8 +596,7 @@ ${root}[data-ag-topbar="true"] [data-testid="sidebar"] nav {
   width: auto !important;
 }
 
-${root}[data-ag-topbar="true"] #sidebar-v2 nav a,
-${root}[data-ag-topbar="true"] [data-testid="sidebar"] nav a {
+${root}[data-ag-topbar="true"] #sidebar-v2 nav a {
   width: auto !important;
   white-space: nowrap !important;
   flex-shrink: 0 !important;
@@ -653,8 +615,6 @@ ${root}[data-ag-topbar="true"] #sidebar-v2 [id^="sb_divider"] {
   display: none !important;
 }
 
-${root}[data-ag-topbar="true"] .sidebar-v2-location > .hl_wrapper,
-${root}[data-ag-topbar="true"] .sidebar-v2-agency > .hl_wrapper,
 ${root}[data-ag-topbar="true"] .hl_wrapper {
   margin-left: 0 !important;
   width: 100% !important;

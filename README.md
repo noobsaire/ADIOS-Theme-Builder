@@ -46,7 +46,7 @@ Append `?adios_debug=1` to any GHL URL or run in the browser DevTools console:
 window.__ADIOS_THEME_CONTROLLER__.diagnose()
 ```
 
-This logs the active route context, detected layout, active theme key, `AppUtils` availability, computed sidebar colors, and a 20-part selector match table.
+This waits up to 10 s for `#sidebar-v2` nav links to hydrate, then logs the active route context, active theme key, `AppUtils` availability, computed sidebar colors, and a 20-part selector match table.
 
 ## Deployment (Docker + Traefik)
 
@@ -66,8 +66,8 @@ Traefik routes `/scripts/*` publicly (priority 200, no Basic Auth) so GHL sub-ac
 
 | Document | Purpose |
 | --- | --- |
-| [`SUMMARY.md`](SUMMARY.md) | Executive project & ground-truth snapshot |
+| [`docs/STATUS.md`](docs/STATUS.md) | Executive project & ground-truth status snapshot |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Compiler pipeline, runtime controller, hosting server, selector strategy, and preview gap |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | Prioritized engineering backlog (Known Issues #1–#7) and verification gates |
-| [`diagnostics/SUMMARY.md`](diagnostics/SUMMARY.md) | Live GHL 174-selector audit table (CLEAN + THEMED across 6 routes) |
+| [`diagnostics/SUMMARY.md`](diagnostics/SUMMARY.md) | Live GHL selector audit table (CLEAN + THEMED across 6 routes) |
 | [`AGENTS.md`](AGENTS.md) | Engineering rules, GHL constraints, and verification checklist |

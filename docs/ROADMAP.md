@@ -6,32 +6,32 @@ Prioritized engineering backlog aligned with [`AGENTS.md`](../AGENTS.md) Section
 
 | Priority | Known Issue | Status | Primary Files |
 | --- | --- | --- | --- |
-| **P1** | #1 Fixture-based production preview | **Phase 1 done** (6 Classic fixtures captured); simulator migration pending | `src/components/preview/`, `fixtures/classic/` |
-| **P2** | #2 Selector cleanup & `diagnose()` health UI | **Phase 1 done** (174-selector live audit complete); pruning & UI panel pending | `src/engine/ghlSelectors.ts`, `src/components/` |
+| **P1** | #1 Fixture-based production preview | **Phase 1 done** (Classic fixtures captured); simulator migration next (Task B) | `src/components/preview/`, `fixtures/classic/` |
+| **P2** | #2 Selector cleanup & `diagnose()` health UI | **Phase 2 done** (restructured to `shell`/`surfaces`, pruned dead/New-UI selectors, async `diagnose()`); UI health panel & unverified surface captures pending | `src/engine/ghlSelectors.ts`, `src/components/` |
 | **P3** | #3 Split shared structural CSS from per-theme tokens | Planned | `src/engine/compileCss.ts` |
 | **P4** | #4 Content-hashed immutable assets & single CSS source | Planned | `src/engine/compileHostedJs.ts`, `server/index.mjs` |
 | **P5** | #5 Narrow `MutationObserver` & split `evaluate()` | Planned | `src/engine/compileJs.ts` |
-| **P6** | #6 Fix `detectLayout()` Classic-as-modern misclassification | **Root cause verified** (6/6 THEMED routes); fix pending | `src/engine/compileJs.ts` |
-| **P7** | #7 Documentation refresh | **Done** (`README.md`, `SUMMARY.md`, `ARCHITECTURE.md`, `ROADMAP.md`) | `README.md`, `SUMMARY.md`, `docs/` |
+| **P6** | #6 Fix `detectLayout()` Classic-as-modern misclassification | **Done** (`detectLayout()` and `data-ag-layout` deleted; Classic shell only) | `src/engine/compileJs.ts`, `src/components/preview/` |
+| **P7** | #7 Documentation refresh | **Done** (`README.md`, `docs/STATUS.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`) | `README.md`, `docs/` |
 
 ---
 
 ## Detailed Milestones
 
 ### P1 — Fixture-Based Production Preview (Issue #1)
-- **Done**: Captured and sanitized 6 Classic-shell GHL fixtures in [`fixtures/classic/`](../fixtures/classic/) (`dashboard`, `conversations`, `contacts`, `opportunities`, `calendars`, `settings-profile`).
-- **Next**:
+- **Done**: Captured and sanitized Classic-shell GHL fixtures in [`fixtures/classic/`](../fixtures/classic/).
+- **Next** (Classic shell only; New UI is out of scope for now):
   1. Add a lightweight GHL utility CSS baseline replicating specificity fights (`text-white`, HighRise `.hr-card`/`.hr-button`, inline styles).
-  2. Switch `IframePortal` / `GhlSimulator` to compile and inject **production** CSS (`mode: 'production'`) against the captured fixtures (retiring the reduced `preview` selector mode).
+  2. Switch `IframePortal` to compile and inject **production** CSS against the captured fixtures (retiring the reduced `preview` selector mode and injecting placeholder `src` for `<img>` at load time).
   3. Add computed-style Vitest assertions against fixtures for sidebar, header, canvas, cards, and primary buttons.
-  4. Capture New UI ("modern") shell fixtures once a New UI sub-account is available.
 
 ### P2 — Selector Audit Cleanup & Health Panel (Issue #2)
-- **Done**: Audited all 174 selectors across 12 live captures ([`diagnostics/SUMMARY.md`](../diagnostics/SUMMARY.md)): 46 verified, 110 `UNVERIFIED` removal candidates, 18 login selectors untested.
+- **Done**:
+  - Completed live GHL audit across 12 captures (full selector table in [`diagnostics/SUMMARY.md`](../diagnostics/SUMMARY.md)).
+  - Restructured `src/engine/ghlSelectors.ts` into `shell` (Classic `#sidebar-v2`) and `surfaces` (HighRise/NaiveUI embeds), pruned confirmed dead and New-UI-only selectors, narrowed `dashboardMain` to `.pmd-app__side-dock-main-surface` + `#location-dashboard`, cleaned dead `svg`/`.sidebar-image-icon` nav icon rules, added `<i>` tile handling, and updated `diagnose()` to wait/retry up to 10 s for `#sidebar-v2` links.
 - **Next**:
-  1. Capture remaining unverified surfaces: `/login` screen, true Settings route (since `settings/profile` redirected to `/dashboard`), an Opportunities board with active deal cards, and an open Conversations thread with outbound bubbles.
-  2. Mark unverified selectors in `src/engine/ghlSelectors.ts` and delete confirmed dead chains (`[data-testid="..."]`, `.v2-*`, `.hl-v2-*`, unused `.hl_wrapper` / `.btn-primary` rules).
-  3. Add a Selector Health Panel in the builder UI that imports/displays `?adios_debug=1` / `diagnose()` output.
+  1. Capture remaining `UNVERIFIED` surfaces: `/login` screen, an Opportunities board with active deal cards, and an open Conversations thread with outbound bubbles.
+  2. Add a Selector Health Panel in the builder UI that imports/displays `?adios_debug=1` / `diagnose()` output.
 
 ### P3 — Shared Structural CSS + Per-Theme Token Blocks (Issue #3)
 - Refactor `compileBundleCss()` in `src/engine/compileCss.ts` so structural rules are emitted once under `html[data-ag-theme]` (using `--ag-*` custom properties and `:is()`), and each theme emits only its scoped token block + feature-flag overrides.
@@ -46,9 +46,8 @@ Prioritized engineering backlog aligned with [`AGENTS.md`](../AGENTS.md) Section
 - Replace the whole-`#app` `MutationObserver` in `src/engine/compileJs.ts` with targeted observation on `#sidebar-v2` and `.hl_header`.
 - Split `evaluate()` into cheap route/location attribute updates (triggered on `pushState`/`popstate`/`routeChangeEvent`) vs debounced DOM patching (`requestIdleCallback` where supported).
 
-### P6 — Fix `detectLayout()` Misclassification (Issue #6)
-- **Verified evidence**: On 6/6 THEMED routes, `.app-shell` and `.hr-wrapper-container` matched inside the Classic `#sidebar-v2` shell, setting `data-ag-layout="modern"` (see [`diagnostics/SUMMARY.md`](../diagnostics/SUMMARY.md)).
-- **Fix**: Determine shell layout strictly from the navigation shell (`#sidebar-v2` → `classic`; non-`#sidebar-v2` modern sidebar → `modern`), not from embedded HighRise micro-frontend containers.
+### P6 — Remove `detectLayout()` Misclassification (Issue #6) — Done
+- **Resolution**: Deleted `detectLayout()` and `data-ag-layout` from `src/engine/compileJs.ts`, removed the Classic/New UI toggle and `ghlLayout` state from the store and preview components (no CSS consumed `data-ag-layout`, and New UI is out of scope for now). See [`diagnostics/SUMMARY.md`](../diagnostics/SUMMARY.md) for the original misclassification evidence.
 
 ---
 

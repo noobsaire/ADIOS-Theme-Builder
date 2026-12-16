@@ -48,14 +48,14 @@ Builder SPA (src/components/, src/state/themeStore.ts)
   - Detects context (`location` + `locationId`, `login`, or `agency`) via `window.AppUtils.RouteHelper` / `window.location.pathname` and `window.AppUtils.Utilities.getCurrentLocation()`.
   - Optional hostname restriction (`targeting.restrictToDomain`).
   - `targeting.mode === 'single'` (exact `locationId` match) takes precedence over `targeting.mode === 'all'` base themes.
-- **Attributes set on `<html>`**: `data-ag-theme`, `data-ag-scope`, `data-ag-layout`, `data-ag-topbar`, `data-ghl-location-id`, and `data-ag-privacy`.
+- **Attributes set on `<html>`**: `data-ag-theme`, `data-ag-scope`, `data-ag-topbar`, `data-ghl-location-id`, and `data-ag-privacy`.
 - **DOM injections** (all marked `data-custom-injected="true"` and removed by `cleanupInjected()`):
   - `#adios-welcome-banner` (dashboard greeting/clock/quick-links)
   - `#adios-privacy-eye` (header PII blur toggle)
   - `#adios-hover-flyout` (sidebar hover sub-route menu)
   - Sidebar menu patches (`applyMenuPatches`: visibility, flex `order`, label overrides via `GHL_MENU_ID_MAP`).
 - **SPA lifecycle**: Hooks `history.pushState`, `popstate`, `AppUtils.StoreEvents`, and a `MutationObserver` (currently on `#app`, debounced 180 ms — target for narrowing in Issue #5).
-- **Diagnostics**: `window.__ADIOS_THEME_CONTROLLER__.diagnose()` (or `?adios_debug=1`) returns a 20-part selector match table and logs context, layout, `AppUtils` presence, and computed colors.
+- **Diagnostics**: `window.__ADIOS_THEME_CONTROLLER__.diagnose()` (or `?adios_debug=1`) waits/retries up to 10 s for `#sidebar-v2` nav links to mount, then returns a 20-part selector match table and logs context, active theme, `AppUtils` presence, and computed colors.
 
 ### Hosted Script & Loaders (`compileHostedJs.ts`)
 
@@ -78,14 +78,14 @@ Builder SPA (src/components/, src/state/themeStore.ts)
 
 ## 4. GHL Selector Strategy & Live DOM Ground Truth
 
-- **Single source of truth**: All GHL selectors live exclusively in [`src/engine/ghlSelectors.ts`](../src/engine/ghlSelectors.ts) (`GHL_SELECTORS`, `GHL_MENU_ID_MAP`, `GHL_FLYOUT_SUBROUTES`).
+- **Single source of truth**: All GHL selectors live exclusively in [`src/engine/ghlSelectors.ts`](../src/engine/ghlSelectors.ts) (`GHL_SELECTORS`, `GHL_MENU_ID_MAP`, `GHL_FLYOUT_SUBROUTES`), organized by **`shell`** (Classic `#sidebar-v2` + `.hl_header`) and **`surfaces`** (embedded HighRise/NaiveUI micro-frontends). New UI shells are currently out of scope.
 - **Selector priority**: Stable IDs (`#sidebar-v2`) → `data-*`/ARIA → semantic structure → class names. Never target Vue scoped attributes (`data-v-*`) or hashed class names.
-- **Verified live DOM structure** (captured 2026-12-17 across 12 routes on `app.ad-ios.com`; full 174-selector table in [`diagnostics/SUMMARY.md`](../diagnostics/SUMMARY.md) and sanitized HTML in [`fixtures/classic/`](../fixtures/classic/)):
+- **Verified live DOM structure** (captured 2026-12-17 across 12 routes on `app.ad-ios.com`; see [`diagnostics/SUMMARY.md`](../diagnostics/SUMMARY.md) for the full audit table and [`fixtures/classic/`](../fixtures/classic/) for sanitized HTML):
   - **Shell hierarchy**: `div#app` → `.pmd-app--panel-flat` → `.pmd-app__side-dock-main-surface` → `div.sidebar-v2-location.<LOCATION_ID>` containing `aside#sidebar-v2`, a wrapper holding `header.hl_header`, and `section.w-full` (main content).
   - **Location ID in class name**: GHL appends the sub-account location ID directly to the `class` list of `.sidebar-v2-location` (must always be scrubbed in fixtures/logs).
-  - **Classic shell + modern micro-frontends**: Even on the Classic `#sidebar-v2` + `.hl_header` shell, GHL mounts HighRise/NaiveUI content (`.hr-wrapper-container`, `.hr-card`, `.hr-button--primary*`, `.n-button--primary-type`, `.crm-opportunities-*`, `#location-dashboard`).
-  - **Layout detection bug (Issue #6)**: `detectLayout()` in `compileJs.ts` checks `.app-shell` and `.hr-wrapper-container`, which match inside the Classic shell — causing `data-ag-layout="modern"` on 6/6 THEMED routes.
-  - **Dead selector chains**: All `[data-testid="..."]`, `.v2-*`, and `.hl-v2-*` modern shell selectors matched `0` on all 12 captures (110 total `UNVERIFIED` removal candidates; 18 login selectors remain untested).
+  - **Classic shell + embedded micro-frontends**: Inside the Classic `#sidebar-v2` + `.hl_header` shell, GHL mounts HighRise/NaiveUI content (`.hr-card`, `.hr-button--primary*`, `.n-button--primary-type`, `.crm-opportunities-*`, `#location-dashboard`). `.hr-wrapper-container` is excluded from `dashboardMain` because it over-applies to modals, the header power-dialer, onboarding chat, and sidebars.
+  - **Issue #6 resolved**: `detectLayout()` and `data-ag-layout` were removed (no CSS consumed them, and New UI is out of scope).
+  - **Pruning status**: Dead zero-match and New-UI-only selectors have been pruned from `ghlSelectors.ts`; only `login*`, `opportunityCard`, and `conversationsOutbound` remain marked `// UNVERIFIED` pending capture.
 
 ## 5. Preview Fidelity Gap
 

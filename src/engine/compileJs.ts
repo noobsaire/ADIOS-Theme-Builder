@@ -77,7 +77,7 @@ export function compileBundleJs(
   const payloadJson = safeSerializeJson(buildRuntimePayload(themes));
   const selectorChainsJson = safeSerializeJson(
     Object.fromEntries(
-      Object.entries(GHL_SELECTORS).map(([k, v]) => [k, [...v.classic, ...v.modern]])
+      Object.entries(GHL_SELECTORS).map(([k, v]) => [k, [...v.shell, ...v.surfaces]])
     )
   );
   const flyoutsJson = safeSerializeJson(GHL_FLYOUT_SUBROUTES);
@@ -244,13 +244,6 @@ export function compileBundleJs(
       return { scope: 'agency', locationId: '', path: path };
     }
 
-    function detectLayout() {
-      if (document.querySelector('[data-testid="sidebar"], .v2-sidebar, aside.hl-v2-nav, .pmd-app, .app-shell, .hr-wrapper-container')) {
-        return 'modern';
-      }
-      return 'classic';
-    }
-
     function escapeHtml(str) {
       return String(str || '')
         .replace(/&/g, '&amp;')
@@ -359,10 +352,11 @@ export function compileBundleJs(
         if (existing) existing.remove();
         return;
       }
-      var container = queryFirst('dashboardMain');
+      var mainMatches = queryAllUnique('dashboardMain');
+      var container = mainMatches.length ? mainMatches[mainMatches.length - 1] : null;
       if (!container) return;
 
-      var userEl = document.querySelector('.hl_header--profile-name, [data-testid="user-name"]');
+      var userEl = document.querySelector('.hl_header--profile-name');
       var domName = userEl && userEl.textContent ? userEl.textContent.trim().split(/\\s+/)[0] : '';
       var firstName = cachedUserFirstName || domName || 'there';
       var now = new Date();
@@ -680,6 +674,8 @@ export function compileBundleJs(
       var activeLocationId = null;
       var timer = null;
       var storeEventsBound = false;
+      var pendingDiagnosePromise = null;
+      var lastDebugSig = '';
 
       function bindStoreEvents() {
         if (storeEventsBound) return;
@@ -701,7 +697,6 @@ export function compileBundleJs(
         resolveUserFirstNameAsync(schedule);
 
         var ctx = detectContext();
-        var layout = detectLayout();
         var html = document.documentElement;
 
         if (ctx.scope === 'location' && ctx.locationId) {
@@ -720,7 +715,6 @@ export function compileBundleJs(
         if (!theme) {
           html.removeAttribute('data-ag-theme');
           html.removeAttribute('data-ag-scope');
-          html.removeAttribute('data-ag-layout');
           html.removeAttribute('data-ag-topbar');
           try { localStorage.removeItem(cacheScopeKey); } catch (e) {}
           cleanupInjected();
@@ -735,7 +729,6 @@ export function compileBundleJs(
 
         html.setAttribute('data-ag-theme', theme.key);
         html.setAttribute('data-ag-scope', ctx.scope);
-        html.setAttribute('data-ag-layout', layout);
         html.setAttribute('data-ag-topbar', theme.layout.navMode === 'topbar' ? 'true' : 'false');
         try { localStorage.setItem(cacheScopeKey, theme.key); } catch (e) {}
 
@@ -745,7 +738,11 @@ export function compileBundleJs(
         attachFlyouts(theme, ctx);
 
         if (window.location.search.indexOf('adios_debug=1') !== -1) {
-          controller.diagnose();
+          var debugSig = ctx.path + '|' + activeKey;
+          if (debugSig !== lastDebugSig) {
+            lastDebugSig = debugSig;
+            controller.diagnose();
+          }
         }
       }
 
@@ -765,32 +762,64 @@ export function compileBundleJs(
         },
         evaluate: evaluate,
         diagnose: function () {
-          var ctx = detectContext();
-          var utils = getAppUtils();
-          var appUtilsInfo = {
-            present: Boolean(utils),
-            routeHelper: Boolean(utils && utils.RouteHelper),
-            utilities: Boolean(utils && utils.Utilities),
-            storage: Boolean(utils && utils.Storage),
-            storeEvents: Boolean(utils && utils.StoreEvents),
-          };
-          var sidebarEl = document.querySelector('#sidebar-v2, [data-testid="sidebar"]');
-          var navTitleEl = document.querySelector('#sidebar-v2 .nav-title, [data-testid="sidebar"] nav a span');
-          var computed = {
-            sidebarBg: sidebarEl ? window.getComputedStyle(sidebarEl).backgroundColor : '(none)',
-            navTitleColor: navTitleEl ? window.getComputedStyle(navTitleEl).color : '(none)',
-            locationAttr: document.documentElement.getAttribute('data-ghl-location-id') || '(none)',
-          };
-          var report = Object.keys(SELECTORS).map(function (key) {
-            var matched = SELECTORS[key].filter(function (s) { return Boolean(document.querySelector(s)); });
-            return { part: key, matchedCount: matched.length, matchedSelector: matched[0] || '(none)' };
+          function hasSidebarLinks() {
+            return queryAllUnique('navItem').length > 0;
+          }
+          function runDiagnoseSnapshot(waitedMs, timedOut) {
+            var ctx = detectContext();
+            var utils = getAppUtils();
+            var appUtilsInfo = {
+              present: Boolean(utils),
+              routeHelper: Boolean(utils && utils.RouteHelper),
+              utilities: Boolean(utils && utils.Utilities),
+              storage: Boolean(utils && utils.Storage),
+              storeEvents: Boolean(utils && utils.StoreEvents),
+            };
+            var sidebarEl = queryFirst('sidebar');
+            var navTitleEl = queryFirst('navItemText');
+            var computed = {
+              sidebarBg: sidebarEl ? window.getComputedStyle(sidebarEl).backgroundColor : '(none)',
+              navTitleColor: navTitleEl ? window.getComputedStyle(navTitleEl).color : '(none)',
+              locationAttr: document.documentElement.getAttribute('data-ghl-location-id') || '(none)',
+            };
+            var report = Object.keys(SELECTORS).map(function (key) {
+              var matched = SELECTORS[key].filter(function (s) { return Boolean(document.querySelector(s)); });
+              return { part: key, matchedCount: matched.length, matchedSelector: matched[0] || '(none)' };
+            });
+            console.group('[AD-IOS Theme Builder Diagnostics]');
+            console.log('Context:', ctx, 'Active Theme:', activeKey || '(none)', 'Registered:', themes.length, 'WaitedMs:', waitedMs, 'TimedOut:', timedOut);
+            console.log('AppUtils:', appUtilsInfo, 'Computed:', computed);
+            console.table(report);
+            console.groupEnd();
+            return report;
+          }
+          if (hasSidebarLinks()) {
+            return Promise.resolve(runDiagnoseSnapshot(0, false));
+          }
+          if (pendingDiagnosePromise) {
+            return pendingDiagnosePromise;
+          }
+          var startedAt = Date.now();
+          var maxWaitMs = 10000;
+          var pollMs = 200;
+          pendingDiagnosePromise = new Promise(function (resolve) {
+            function poll() {
+              var elapsed = Date.now() - startedAt;
+              if (hasSidebarLinks()) {
+                pendingDiagnosePromise = null;
+                resolve(runDiagnoseSnapshot(elapsed, false));
+                return;
+              }
+              if (elapsed >= maxWaitMs) {
+                pendingDiagnosePromise = null;
+                resolve(runDiagnoseSnapshot(elapsed, true));
+                return;
+              }
+              setTimeout(poll, pollMs);
+            }
+            setTimeout(poll, pollMs);
           });
-          console.group('[AD-IOS Theme Builder Diagnostics]');
-          console.log('Context:', ctx, 'Layout:', detectLayout(), 'Active Theme:', activeKey || '(none)', 'Registered:', themes.length);
-          console.log('AppUtils:', appUtilsInfo, 'Computed:', computed);
-          console.table(report);
-          console.groupEnd();
-          return report;
+          return pendingDiagnosePromise;
         },
       };
 

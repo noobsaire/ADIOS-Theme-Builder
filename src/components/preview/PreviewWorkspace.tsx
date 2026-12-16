@@ -11,7 +11,6 @@ import {
 import { slugifyThemeId } from '../../engine';
 import {
   useThemeStore,
-  type GhlLayoutMode,
   type ViewportMode,
 } from '../../state/themeStore';
 import { IframePortal } from './IframePortal';
@@ -20,12 +19,10 @@ import { GhlSimulator } from './GhlSimulator';
 export function PreviewWorkspace() {
   const config = useThemeStore((s) => s.config);
   const previewRoute = useThemeStore((s) => s.previewRoute);
-  const ghlLayout = useThemeStore((s) => s.ghlLayout);
   const viewport = useThemeStore((s) => s.viewport);
   const inspectorMode = useThemeStore((s) => s.inspectorMode);
   const privacyActive = useThemeStore((s) => s.privacyActive);
   const setPreviewRoute = useThemeStore((s) => s.setPreviewRoute);
-  const setGhlLayout = useThemeStore((s) => s.setGhlLayout);
   const setViewport = useThemeStore((s) => s.setViewport);
   const toggleInspector = useThemeStore((s) => s.toggleInspector);
 
@@ -87,31 +84,6 @@ export function PreviewWorkspace() {
               );
             })}
           </div>
-
-          {/* GHL Layout Classic vs New UI */}
-          {activeScreenTab !== 'login' && (
-            <div className="inline-flex items-center rounded-xl bg-slate-100 p-1 border border-slate-200/70">
-              {(
-                [
-                  { id: 'classic', label: 'Classic' },
-                  { id: 'modern', label: 'New UI' },
-                ] as { id: GhlLayoutMode; label: string }[]
-              ).map(({ id, label }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setGhlLayout(id)}
-                  className={`rounded-lg px-2.5 py-1 text-[12px] font-medium transition-all cursor-pointer ${
-                    ghlLayout === id
-                      ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-200/80'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -190,7 +162,6 @@ export function PreviewWorkspace() {
           <div className="flex-1 min-h-0 bg-white">
             <IframePortal
               config={config}
-              ghlLayout={ghlLayout}
               previewRoute={previewRoute}
               privacyActive={privacyActive}
               inspectorMode={inspectorMode}

@@ -19,7 +19,6 @@ export type PreviewRoute =
   | 'agency'
   | 'login';
 
-export type GhlLayoutMode = 'classic' | 'modern';
 export type ViewportMode = 'desktop' | 'tablet' | 'mobile';
 
 export type SectionId =
@@ -45,7 +44,6 @@ export interface ThemeStoreState {
   isDirty: boolean;
 
   previewRoute: PreviewRoute;
-  ghlLayout: GhlLayoutMode;
   viewport: ViewportMode;
   inspectorMode: boolean;
   privacyActive: boolean;
@@ -68,7 +66,6 @@ export interface ThemeStoreState {
 
   setOpenSection: (section: SectionId | null) => void;
   setPreviewRoute: (route: PreviewRoute) => void;
-  setGhlLayout: (layout: GhlLayoutMode) => void;
   setViewport: (viewport: ViewportMode) => void;
   toggleInspector: () => void;
   togglePrivacy: () => void;
@@ -134,7 +131,6 @@ export function createThemeStore() {
     isDirty: false,
 
     previewRoute: 'dashboard',
-    ghlLayout: 'classic',
     viewport: 'desktop',
     inspectorMode: false,
     privacyActive: false,
@@ -320,7 +316,6 @@ export function createThemeStore() {
     },
 
     setPreviewRoute: (route) => set({ previewRoute: route }),
-    setGhlLayout: (layout) => set({ ghlLayout: layout }),
     setViewport: (viewport) => set({ viewport }),
     toggleInspector: () => set((s) => ({ inspectorMode: !s.inspectorMode })),
     togglePrivacy: () => set((s) => ({ privacyActive: !s.privacyActive })),

@@ -7,12 +7,11 @@ import {
   slugifyThemeId,
   type ThemeConfig,
 } from '../../engine';
-import type { GhlLayoutMode, PreviewRoute } from '../../state/themeStore';
+import type { PreviewRoute } from '../../state/themeStore';
 import simulatorBaseCss from './simulatorBase.css?raw';
 
 interface IframePortalProps {
   config: ThemeConfig;
-  ghlLayout: GhlLayoutMode;
   previewRoute: PreviewRoute;
   privacyActive: boolean;
   inspectorMode: boolean;
@@ -21,7 +20,6 @@ interface IframePortalProps {
 
 export function IframePortal({
   config,
-  ghlLayout,
   previewRoute,
   privacyActive,
   inspectorMode,
@@ -113,11 +111,10 @@ export function IframePortal({
 
     html.setAttribute('data-ag-theme', themeKey);
     html.setAttribute('data-ag-scope', scope);
-    html.setAttribute('data-ag-layout', ghlLayout);
     html.setAttribute('data-ag-topbar', config.layout.navMode === 'topbar' ? 'true' : 'false');
     html.setAttribute('data-ag-privacy', privacyActive ? 'on' : 'off');
     html.setAttribute('data-ag-inspector', inspectorMode ? 'on' : 'off');
-  }, [compiledCss, themeKey, ghlLayout, previewRoute, config.layout.navMode, privacyActive, inspectorMode, mountNode]);
+  }, [compiledCss, themeKey, previewRoute, config.layout.navMode, privacyActive, inspectorMode, mountNode]);
 
   return (
     <iframe
