@@ -7,7 +7,7 @@ import {
   compileTheme,
   compileThemeBundle,
 } from '../index';
-import { GHL_SELECTORS, GHL_FLYOUT_SUBROUTES } from '../ghlSelectors';
+import { GHL_SELECTORS, GHL_FLYOUT_SUBROUTES, GHL_MENU_ID_MAP } from '../ghlSelectors';
 
 describe('GHL selector registry', () => {
   it('defines classic, modern, and preview selector chains for all core parts', () => {
@@ -16,6 +16,18 @@ describe('GHL selector registry', () => {
     expect(GHL_SELECTORS.sidebar.preview.length).toBeGreaterThan(0);
     expect(GHL_SELECTORS.piiTargets.classic.length).toBeGreaterThan(0);
     expect(Object.keys(GHL_FLYOUT_SUBROUTES).length).toBeGreaterThanOrEqual(6);
+  });
+
+  it('scopes sidebar selectors accurately without polluting bare .sidebar-v2-location wrapper', () => {
+    expect(GHL_SELECTORS.sidebar.classic).not.toContain('.sidebar-v2-location');
+    expect(GHL_SELECTORS.sidebar.classic).toContain('#sidebar-v2 .default-bg-color');
+    expect(GHL_SELECTORS.sidebar.classic).toContain('.sidebar-v2-location #sidebar-v2');
+    expect(GHL_SELECTORS.sidebar.classic).toContain('.sidebar-v2-agency #sidebar-v2');
+    expect(GHL_SELECTORS.navItemText.classic.length).toBeGreaterThan(0);
+    expect(GHL_SELECTORS.sidebarControls.classic.length).toBeGreaterThan(0);
+    expect(GHL_MENU_ID_MAP.launchpad).toContain('sb_launchpad');
+    expect(GHL_MENU_ID_MAP.contacts).toContain('sb_contacts');
+    expect(GHL_MENU_ID_MAP.settings).toContain('sb_settings');
   });
 });
 
@@ -176,7 +188,7 @@ describe('hosted JS compiler and loader snippet', () => {
     expect(() => new Function(res.hostedJs)).not.toThrow();
   });
 
-  it('builds valid GHL Custom JS and HTML tag loader snippets', () => {
+  it('builds valid GHL Custom JS and HTML tag loader snippets with defer', () => {
     const ghlJs = buildLoaderSnippet({
       origin: 'https://themes.ad-ios.com/',
       slug: 'client-portal',
@@ -185,6 +197,7 @@ describe('hosted JS compiler and loader snippet', () => {
     });
     expect(ghlJs).toContain('https://themes.ad-ios.com/scripts/client-portal.js');
     expect(ghlJs).toContain('Target: Location ID: ABC123');
+    expect(ghlJs).toContain('s.defer = true');
     expect(() => new Function(ghlJs)).not.toThrow();
 
     const htmlTag = buildLoaderSnippet({
@@ -192,6 +205,72 @@ describe('hosted JS compiler and loader snippet', () => {
       slug: 'client-portal',
       style: 'html-tag',
     });
-    expect(htmlTag).toBe('<script src="https://themes.ad-ios.com/scripts/client-portal.js" async></script>');
+    expect(htmlTag).toBe('<script src="https://themes.ad-ios.com/scripts/client-portal.js" defer></script>');
+  });
+});
+
+describe('GHL v2 layout fixes and AppUtils SPA integration', () => {
+  it('styles light sidebar .nav-title text, nav icons (excluding agency logo), and switcher/search controls', () => {
+    const cfg = createDefaultThemeConfig();
+    cfg.id = 'light-sidebar-test';
+    cfg.palette.sidebarBg = '#FFFFFF';
+    const out = compileTheme(cfg, { mode: 'production', compact: false });
+
+    expect(out.css).toContain('.nav-title');
+    expect(out.css).toContain('var(--ag-sidebar-text)');
+    expect(out.css).toContain('#sidebar-v2 nav a img');
+    expect(out.css).toContain('brightness(0) saturate(100%)');
+    expect(out.css).toContain('#sidebar-v2 nav a svg');
+    expect(out.css).not.toMatch(/#sidebar-v2\s+img\b/);
+    expect(out.css).toContain('#location-switcher-sidbar-v2');
+    expect(out.css).toContain('#globalSearchOpener');
+  });
+
+  it('styles dark sidebar nav icons with white-invert filter and translucent controls', () => {
+    const cfg = createDefaultThemeConfig();
+    cfg.id = 'dark-sidebar-test';
+    cfg.palette.sidebarBg = '#0F172A';
+    const out = compileTheme(cfg, { mode: 'production', compact: false });
+
+    expect(out.css).toContain('brightness(0) invert(1)');
+    expect(out.css).toContain('#location-switcher-sidbar-v2');
+    expect(out.css).toContain('rgba(255, 255, 255, 0.08)');
+  });
+
+  it('emits full horizontal top-bar layout and main content offset rules when navMode is topbar', () => {
+    const cfg = createDefaultThemeConfig();
+    cfg.id = 'topbar-test';
+    cfg.layout.navMode = 'topbar';
+    const out = compileTheme(cfg, { mode: 'production', compact: false });
+
+    expect(out.css).toContain('.hl_nav-header > nav');
+    expect(out.css).toContain('flex-direction: row !important');
+    expect(out.css).toContain('.hl_wrapper');
+    expect(out.css).toContain('.hl_header');
+    expect(out.css).toContain('padding-top: 58px !important');
+  });
+
+  it('integrates official GHL AppUtils lifecycle, routing, storage, location tagging, and safe DOM injection', () => {
+    const cfg = createDefaultThemeConfig();
+    cfg.id = 'apputils-test';
+    const formatted = compileTheme(cfg, { mode: 'production', compact: false });
+    const compact = compileTheme(cfg, { mode: 'production', compact: true });
+
+    expect(formatted.js).toContain("window.addEventListener('routeLoaded'");
+    expect(formatted.js).toContain("window.addEventListener('routeChangeEvent'");
+    expect(formatted.js).toContain("document.addEventListener('routeChangeEvent'");
+    expect(formatted.js).toContain('RouteHelper');
+    expect(formatted.js).toContain('getCurrentRoute');
+    expect(formatted.js).toContain('getCurrentLocation');
+    expect(formatted.js).toContain('getCurrentUser');
+    expect(formatted.js).toContain('StoreEvents');
+    expect(formatted.js).toContain('adios_privacy_blur');
+    expect(formatted.js).toContain('data-ghl-location-id');
+    expect(formatted.js).toContain('data-custom-injected');
+    expect(formatted.js).toContain('.nav-title');
+    expect(formatted.js).toContain('host.insertBefore(btn, host.firstChild)');
+
+    expect(() => new Function(formatted.js)).not.toThrow();
+    expect(() => new Function(compact.js)).not.toThrow();
   });
 });

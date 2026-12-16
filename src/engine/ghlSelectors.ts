@@ -1,8 +1,10 @@
 export type GhlPartKey =
   | 'sidebar'
   | 'sidebarNavList'
+  | 'sidebarControls'
   | 'navItem'
   | 'navItemActive'
+  | 'navItemText'
   | 'navIcon'
   | 'topHeader'
   | 'headerActions'
@@ -30,35 +32,105 @@ export const GHL_SELECTORS: Record<GhlPartKey, GhlSelectorEntry> = {
   sidebar: {
     label: 'Sidebar Container',
     description: 'Left navigation rail across Classic and New Design Experience.',
-    classic: ['#sidebar-v2', '.hl_nav-header', '.sidebar-v2-location', 'nav.hl_nav-header'],
-    modern: ['[data-testid="sidebar"]', '.v2-sidebar', 'aside.hl-v2-nav', '.hl_nav-sidebar-modern'],
+    classic: [
+      '#sidebar-v2',
+      '.sidebar-v2-location #sidebar-v2',
+      '.sidebar-v2-agency #sidebar-v2',
+      '#sidebar-v2 .default-bg-color',
+      '#sidebar-v2.default-bg-color',
+      '.sidebar-v2-location #sidebar-v2 .default-bg-color',
+      '.sidebar-v2-agency #sidebar-v2 .default-bg-color',
+      '#sidebar-v2 .hl_nav-header',
+      '#sidebar-v2 .hl_nav-header-without-footer',
+      '#sidebar-v2 .hl_nav-settings',
+    ],
+    modern: ['[data-testid="sidebar"]', '.v2-sidebar', 'aside.hl-v2-nav', '.hl_nav-sidebar-modern', '.left-sidebar'],
     preview: ['[data-ghl-part="sidebar"]'],
   },
   sidebarNavList: {
     label: 'Sidebar Nav List',
     description: 'Scrollable list holding primary GHL navigation links.',
-    classic: ['#sidebar-v2 .lead-connector', '.hl_nav-header nav', '.hl_nav-header-without-footer'],
+    classic: [
+      '#sidebar-v2 .hl_nav-header nav',
+      '#sidebar-v2 .hl_nav-header-without-footer nav',
+      '#sidebar-v2 .hl_nav-settings nav',
+      '#sidebar-v2 .lead-connector',
+      '.hl_nav-header nav',
+    ],
     modern: ['[data-testid="sidebar"] nav', '.v2-sidebar-nav', '.hl-v2-nav-list'],
     preview: ['[data-ghl-part="sidebar-nav"]'],
+  },
+  sidebarControls: {
+    label: 'Sidebar Switcher & Search',
+    description: 'Location switcher, global search trigger, and quick-action controls inside the sidebar.',
+    classic: [
+      '#sidebar-v2 #location-switcher-sidbar-v2',
+      '#sidebar-v2 .hl_switcher-container',
+      '#sidebar-v2 #globalSearchOpener',
+      '#sidebar-v2 #quickActions',
+    ],
+    modern: [
+      '[data-testid="sidebar"] [data-testid="location-switcher"]',
+      '[data-testid="sidebar"] [data-testid="global-search"]',
+    ],
+    preview: ['[data-ghl-part="sidebar-controls"]'],
   },
   navItem: {
     label: 'Navigation Item',
     description: 'Individual sidebar or top-bar menu links.',
-    classic: ['#sidebar-v2 a.nav-link', '.hl_nav-header a', '#sidebar-v2 .menu-item'],
+    classic: [
+      '#sidebar-v2 .hl_nav-header nav a',
+      '#sidebar-v2 .hl_nav-header-without-footer nav a',
+      '#sidebar-v2 .hl_nav-settings nav a',
+      '#sidebar-v2 a.nav-link',
+      '#sidebar-v2 .hl_nav-item a',
+      '#sidebar-v2 .menu-item',
+    ],
     modern: ['[data-testid="sidebar"] a', '.v2-sidebar-item', '.hl-v2-nav-item'],
     preview: ['[data-ghl-part="nav-item"]'],
   },
   navItemActive: {
     label: 'Active Nav Item',
     description: 'Currently active route link in sidebar or top bar.',
-    classic: ['#sidebar-v2 a.active', '.hl_nav-header a.router-link-active', '#sidebar-v2 .active'],
+    classic: [
+      '#sidebar-v2 .hl_nav-header nav a.active',
+      '#sidebar-v2 .hl_nav-header-without-footer nav a.active',
+      '#sidebar-v2 .hl_nav-settings nav a.active',
+      '#sidebar-v2 nav a.router-link-active',
+      '#sidebar-v2 nav a.router-link-exact-active',
+      '#sidebar-v2 .hl_nav-item--active a',
+      '#sidebar-v2 a.active',
+    ],
     modern: ['[data-testid="sidebar"] a[aria-current="page"]', '.v2-sidebar-item.is-active', '.hl-v2-nav-item.active'],
     preview: ['[data-ghl-part="nav-item"][data-active="true"]'],
   },
+  navItemText: {
+    label: 'Navigation Item Text',
+    description: 'Text label spans inside each sidebar navigation link (overrides GHL text-white utilities).',
+    classic: [
+      '#sidebar-v2 nav a .nav-title',
+      '#sidebar-v2 .hl_nav-header nav a span:not([class*="badge"]):not([class*="beta"]):not([class*="tag"]):not([class*="bg-"])',
+      '#sidebar-v2 .hl_nav-header-without-footer nav a span:not([class*="badge"]):not([class*="beta"]):not([class*="tag"]):not([class*="bg-"])',
+      '#sidebar-v2 .hl_nav-settings nav a span:not([class*="badge"]):not([class*="beta"]):not([class*="tag"]):not([class*="bg-"])',
+      '#sidebar-v2 .nav-title',
+    ],
+    modern: [
+      '[data-testid="sidebar"] nav a span:not([class*="badge"]):not([class*="beta"])',
+      '.v2-sidebar-item span',
+      '.hl-v2-nav-item span',
+    ],
+    preview: ['[data-ghl-part="nav-item"] [data-ghl-part="nav-label"]'],
+  },
   navIcon: {
     label: 'Navigation Icon',
-    description: 'Icon wrapper inside each navigation link.',
-    classic: ['#sidebar-v2 a img', '#sidebar-v2 a svg', '.hl_nav-header .nav-icon'],
+    description: 'Icon wrapper inside each navigation link (excludes agency brand logo).',
+    classic: [
+      '#sidebar-v2 nav a svg',
+      '#sidebar-v2 nav a i',
+      '#sidebar-v2 nav a img',
+      '#sidebar-v2 nav a .nav-icon',
+      '#sidebar-v2 nav a .sidebar-image-icon',
+    ],
     modern: ['[data-testid="sidebar"] .nav-icon', '.v2-sidebar-item svg', '.hl-v2-nav-icon'],
     preview: ['[data-ghl-part="nav-icon"]'],
   },
@@ -79,7 +151,14 @@ export const GHL_SELECTORS: Record<GhlPartKey, GhlSelectorEntry> = {
   dashboardMain: {
     label: 'Dashboard Canvas',
     description: 'Primary page background and dashboard grid container.',
-    classic: ['.hl_wrapper', '#dashboard-wrapper', '.dashboard-container', 'section.hl_wrapper--inner'],
+    classic: [
+      '.sidebar-v2-location > .hl_wrapper',
+      '.sidebar-v2-agency > .hl_wrapper',
+      '.hl_wrapper',
+      '#dashboard-wrapper',
+      '.dashboard-container',
+      'section.hl_wrapper--inner',
+    ],
     modern: ['[data-testid="main-content"]', '.v2-main-canvas', 'main.hl-v2-main'],
     preview: ['[data-ghl-part="canvas"]'],
   },
@@ -166,6 +245,24 @@ export const GHL_SELECTORS: Record<GhlPartKey, GhlSelectorEntry> = {
     ],
     preview: ['[data-ghl-pii="true"]'],
   },
+};
+
+export const GHL_MENU_ID_MAP: Record<string, readonly string[]> = {
+  launchpad: ['sb_launchpad'],
+  dashboard: ['sb_dashboard'],
+  conversations: ['sb_conversations'],
+  calendars: ['sb_calendars'],
+  contacts: ['sb_contacts'],
+  opportunities: ['sb_opportunities'],
+  payments: ['sb_payments'],
+  'ai-agents': ['sb_ai-agents', 'sb_AI_Agents', 'sb_agent-studio'],
+  marketing: ['sb_email-marketing', 'sb_marketing'],
+  automation: ['sb_automation'],
+  sites: ['sb_sites'],
+  'media-storage': ['sb_app-media', 'sb_media-storage'],
+  reputation: ['sb_reputation'],
+  reporting: ['sb_reporting'],
+  settings: ['sb_settings'],
 };
 
 export interface FlyoutSubroute {

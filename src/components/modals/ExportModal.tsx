@@ -813,14 +813,29 @@ export function ExportModal({
               </ol>
             </div>
 
+            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-1.5">
+              <div className="flex items-center gap-1.5 font-bold text-amber-950">
+                <AlertTriangle className="h-4 w-4 text-amber-600" />
+                Required if Using GHL Custom Navigation (Project Switchyard / Highline)
+              </div>
+              <p className="text-[12px] text-amber-950/90">
+                GoHighLevel disables Agency Custom CSS &amp; JS by default when Custom Navigation is active. Go to{' '}
+                <strong>Agency View → Settings → Company → White Label → Custom Navigation</strong> and toggle ON{' '}
+                <strong>Reuse legacy custom code</strong> (or <strong>Run custom CSS and JS on Highline</strong>).
+              </p>
+              <p className="text-[11.5px] text-amber-900/80">
+                Note: The VPS Hosted JS loader (<code>&lt;script defer&gt;</code>) is for private <strong>Agency White-Label</strong> use. Public Marketplace Apps require self-contained inline code (use the <strong>1. Custom CSS</strong> and <strong>2. Custom JS</strong> tabs).
+              </p>
+            </div>
+
             <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-4 space-y-1.5">
               <div className="flex items-center gap-1.5 font-bold text-blue-950">
                 <Terminal className="h-4 w-4 text-blue-600" />
-                Live Selector Diagnostics (Classic &amp; New Design Experience)
+                GHL AppUtils SPA Runtime &amp; Live Diagnostics
               </div>
               <p className="text-[12px] text-blue-900/90">
-                Append <code>?adios_debug=1</code> to any GHL URL or run{' '}
-                <code>window.__ADIOS_THEME_CONTROLLER__.diagnose()</code> in DevTools Console. It logs your detected route scope, Location ID, Classic vs. Modern layout, active theme key, and every matched/unmatched selector fallback chain so calibrating after a GHL update takes minutes.
+                The runtime automatically hooks into GoHighLevel&apos;s official <code>AppUtils</code> API (<code>routeLoaded</code>, <code>routeChangeEvent</code>, <code>RouteHelper</code>, <code>Utilities</code>, <code>Storage</code>, and <code>StoreEvents</code>), tags <code>&lt;html data-ghl-location-id=&quot;...&quot;&gt;</code> on sub-account routes, and falls back gracefully in Agency White-Label Custom JS. Append <code>?adios_debug=1</code> to any GHL URL or run{' '}
+                <code>window.__ADIOS_THEME_CONTROLLER__.diagnose()</code> in DevTools Console to inspect matched selectors, <code>AppUtils</code> status, and computed sidebar colors.
               </p>
             </div>
           </div>

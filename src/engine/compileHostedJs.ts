@@ -186,7 +186,7 @@ export function buildLoaderSnippet(options: LoaderSnippetOptions): string {
   const scriptUrl = `${baseUrl}/scripts/${slug}.js`;
 
   if (options.style === 'html-tag') {
-    return `<script src="${scriptUrl}" async></script>`;
+    return `<script src="${scriptUrl}" defer></script>`;
   }
 
   const targetLine = options.targetSummary
@@ -199,11 +199,13 @@ export function buildLoaderSnippet(options: LoaderSnippetOptions): string {
  */
 (function () {
   var id = ${safeJsonLiteral(`adios-hosted-loader-${slug}`)};
-  if (document.getElementById(id)) return;
+  var flag = ${safeJsonLiteral(`__adiosLoader_${slug}`)};
+  if (window[flag] || document.getElementById(id)) return;
+  window[flag] = true;
   var s = document.createElement('script');
   s.id = id;
   s.src = ${safeJsonLiteral(`${scriptUrl}?v=`)} + Math.floor(Date.now() / 60000);
-  s.async = true;
+  s.defer = true;
   (document.head || document.documentElement).appendChild(s);
 })();`;
 }

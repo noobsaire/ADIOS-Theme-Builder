@@ -115,6 +115,11 @@ ${scopeSelectors(root, 'dashboardMain', mode)} {
 }`);
 
   // 3. Sidebar & Navigation
+  const activeTextVar =
+    config.menuStyle.activeIndicator === 'glow'
+      ? 'var(--ag-on-primary)'
+      : 'var(--ag-sidebar-active-text)';
+
   sections.push(`${scopeSelectors(root, 'sidebar', mode)} {
   background: var(--ag-sidebar-bg) !important;
   color: var(--ag-sidebar-text) !important;
@@ -128,8 +133,18 @@ ${scopeSelectors(root, 'navItem', mode)} {
   transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
 }
 
+${scopeSelectors(root, 'navItemText', mode)} {
+  color: var(--ag-sidebar-text) !important;
+  opacity: 1 !important;
+}
+
 ${scopeSelectors(root, 'navItem', mode, ':hover')} {
   background: var(--ag-sidebar-hover) !important;
+  color: var(--ag-sidebar-active-text) !important;
+}
+
+${scopeSelectors(root, 'navItem', mode, ':hover .nav-title')},
+${scopeSelectors(root, 'navItem', mode, ':hover span:not([class*="badge"]):not([class*="beta"]):not([class*="tag"]):not([class*="bg-"])')} {
   color: var(--ag-sidebar-active-text) !important;
 }`);
 
@@ -145,11 +160,142 @@ ${scopeSelectors(root, 'navItem', mode, ':hover')} {
 
   sections.push(`${scopeSelectors(root, 'navItemActive', mode)} {
   ${activeIndicatorRules}
+}
+
+${scopeSelectors(root, 'navItemActive', mode, ' .nav-title')},
+${scopeSelectors(root, 'navItemActive', mode, ' span:not([class*="badge"]):not([class*="beta"]):not([class*="tag"]):not([class*="bg-"])')} {
+  color: ${activeTextVar} !important;
+  opacity: 1 !important;
 }`);
+
+  // 3b. Production Sidebar Icons & Switcher/Search Controls
+  if (mode === 'production') {
+    const imgBaseFilter = tokens.sidebarIsDark
+      ? 'brightness(0) invert(1) opacity(0.84)'
+      : 'brightness(0) saturate(100%) opacity(0.76)';
+    const imgHoverFilter = tokens.sidebarIsDark
+      ? 'brightness(0) invert(1) opacity(1)'
+      : 'brightness(0) saturate(100%) opacity(1)';
+    const imgActiveFilter =
+      config.menuStyle.activeIndicator === 'glow' && tokens.onPrimary === '#FFFFFF'
+        ? 'brightness(0) invert(1) opacity(1)'
+        : imgHoverFilter;
+
+    const tileIconRules =
+      config.menuStyle.iconStyle === 'tiles' || config.menuStyle.iconStyle === 'tiles3d'
+        ? `${root} #sidebar-v2 nav a svg,
+${root} #sidebar-v2 nav a img {
+  background: var(--ag-sidebar-hover);
+  padding: 4px;
+  border-radius: 7px;
+  box-sizing: content-box;
+}`
+        : '';
+
+    const controlBg = tokens.sidebarIsDark
+      ? 'rgba(255, 255, 255, 0.08)'
+      : 'rgba(15, 23, 42, 0.05)';
+    const controlHoverBg = tokens.sidebarIsDark
+      ? 'rgba(255, 255, 255, 0.14)'
+      : 'rgba(15, 23, 42, 0.09)';
+
+    sections.push(`${root} #sidebar-v2 nav a svg,
+${root} #sidebar-v2 nav a img,
+${root} [data-testid="sidebar"] nav a svg {
+  width: var(--ag-icon-size);
+  height: var(--ag-icon-size);
+  flex-shrink: 0;
+}
+
+${root} #sidebar-v2 nav a svg,
+${root} #sidebar-v2 nav a i,
+${root} [data-testid="sidebar"] nav a svg {
+  color: var(--ag-sidebar-text) !important;
+  opacity: 0.88;
+}
+
+${root} #sidebar-v2 nav a svg[fill]:not([fill="none"]),
+${root} #sidebar-v2 nav a svg path[fill]:not([fill="none"]),
+${root} [data-testid="sidebar"] nav a svg path[fill]:not([fill="none"]) {
+  fill: currentColor !important;
+}
+
+${root} #sidebar-v2 nav a svg path[stroke]:not([stroke="none"]),
+${root} [data-testid="sidebar"] nav a svg path[stroke]:not([stroke="none"]) {
+  stroke: currentColor !important;
+}
+
+${root} #sidebar-v2 nav a:hover svg,
+${root} #sidebar-v2 nav a:hover i,
+${root} [data-testid="sidebar"] nav a:hover svg {
+  color: var(--ag-sidebar-active-text) !important;
+  opacity: 1;
+}
+
+${scopeSelectors(root, 'navItemActive', mode, ' svg')},
+${scopeSelectors(root, 'navItemActive', mode, ' i')} {
+  color: ${activeTextVar} !important;
+  opacity: 1;
+}
+
+${root} #sidebar-v2 nav a img,
+${root} #sidebar-v2 nav a .sidebar-image-icon,
+${root} [data-testid="sidebar"] nav a img {
+  filter: ${imgBaseFilter} !important;
+  transition: filter 150ms ease;
+}
+
+${root} #sidebar-v2 nav a:hover img,
+${root} #sidebar-v2 nav a:hover .sidebar-image-icon,
+${root} [data-testid="sidebar"] nav a:hover img {
+  filter: ${imgHoverFilter} !important;
+}
+
+${scopeSelectors(root, 'navItemActive', mode, ' img')},
+${scopeSelectors(root, 'navItemActive', mode, ' .sidebar-image-icon')} {
+  filter: ${imgActiveFilter} !important;
+}
+
+${tileIconRules}
+
+${scopeSelectors(root, 'sidebarControls', mode)} {
+  background: ${controlBg} !important;
+  color: var(--ag-sidebar-text) !important;
+  border: 1px solid var(--ag-sidebar-border) !important;
+  border-radius: var(--ag-radius-control) !important;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+${scopeSelectors(root, 'sidebarControls', mode, ':hover')} {
+  background: ${controlHoverBg} !important;
+}
+
+${root} #sidebar-v2 .hl_switcher-loc-name,
+${root} #sidebar-v2 #location-switcher-sidbar-v2 span,
+${root} #sidebar-v2 #location-switcher-sidbar-v2 svg,
+${root} #sidebar-v2 #globalSearchOpener span,
+${root} #sidebar-v2 #globalSearchOpener svg,
+${root} #sidebar-v2 #quickActions svg {
+  color: var(--ag-sidebar-text) !important;
+}
+
+${root} #sidebar-v2 .divider,
+${root} #sidebar-v2 hr,
+${root} #sidebar-v2 [id^="sb_divider"] {
+  border-color: var(--ag-sidebar-border) !important;
+  background-color: var(--ag-sidebar-border) !important;
+}
+
+${root} #sidebar-v2 .v2-collapse,
+${root} #sidebar-v2 .v2-collapse svg {
+  color: var(--ag-sidebar-muted) !important;
+}`);
+  }
 
   // 4. Top Header & Cards
   sections.push(`${scopeSelectors(root, 'topHeader', mode)} {
   background: var(--ag-surface-bg) !important;
+  color: var(--ag-text-primary);
   border-bottom: 1px solid var(--ag-surface-border) !important;
   backdrop-filter: var(--ag-surface-backdrop);
 }
@@ -273,18 +419,81 @@ ${
     sections.push(`${root}[data-ag-topbar="true"] #sidebar-v2,
 ${root}[data-ag-topbar="true"] [data-testid="sidebar"] {
   position: fixed !important;
-  top: 0;
-  left: 0;
-  right: 0;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
   width: 100% !important;
+  max-width: 100% !important;
   height: 58px !important;
+  min-height: 58px !important;
   display: flex !important;
   flex-direction: row !important;
   align-items: center !important;
-  padding: 0 16px !important;
+  gap: 10px !important;
+  padding: 0 14px !important;
   z-index: 60 !important;
+  overflow: visible !important;
   border-right: none !important;
   border-bottom: 1px solid var(--ag-sidebar-border) !important;
+}
+
+${root}[data-ag-topbar="true"] #sidebar-v2 .hl_nav-header,
+${root}[data-ag-topbar="true"] #sidebar-v2 .hl_nav-header-without-footer {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  height: 100% !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  padding: 0 !important;
+}
+
+${root}[data-ag-topbar="true"] #sidebar-v2 .hl_nav-header > nav,
+${root}[data-ag-topbar="true"] #sidebar-v2 .hl_nav-header-without-footer > nav,
+${root}[data-ag-topbar="true"] #sidebar-v2 .hl_nav-settings > nav,
+${root}[data-ag-topbar="true"] [data-testid="sidebar"] nav {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 4px !important;
+  width: auto !important;
+}
+
+${root}[data-ag-topbar="true"] #sidebar-v2 nav a,
+${root}[data-ag-topbar="true"] [data-testid="sidebar"] nav a {
+  width: auto !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+  padding: 6px 10px !important;
+}
+
+${root}[data-ag-topbar="true"] #sidebar-v2 .agency-logo-container,
+${root}[data-ag-topbar="true"] #sidebar-v2 #location-switcher-sidbar-v2,
+${root}[data-ag-topbar="true"] #sidebar-v2 #globalSearchOpener {
+  flex-shrink: 0 !important;
+  max-width: 180px !important;
+  margin: 0 !important;
+}
+
+${root}[data-ag-topbar="true"] #sidebar-v2 [id^="sb_divider"] {
+  display: none !important;
+}
+
+${root}[data-ag-topbar="true"] .sidebar-v2-location > .hl_wrapper,
+${root}[data-ag-topbar="true"] .sidebar-v2-agency > .hl_wrapper,
+${root}[data-ag-topbar="true"] .hl_wrapper {
+  margin-left: 0 !important;
+  width: 100% !important;
+  padding-top: 58px !important;
+}
+
+${root}[data-ag-topbar="true"] .hl_header {
+  left: 0 !important;
+  top: 58px !important;
+  width: 100% !important;
 }`);
   }
 
