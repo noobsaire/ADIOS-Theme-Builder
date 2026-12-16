@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultThemeConfig } from '../schema';
 import { computeThemeTokens } from '../colorEngine';
-import { compileTheme, compileThemeBundle } from '../index';
+import {
+  buildLoaderSnippet,
+  compileHostedScript,
+  compileTheme,
+  compileThemeBundle,
+} from '../index';
 import { GHL_SELECTORS, GHL_FLYOUT_SUBROUTES } from '../ghlSelectors';
 
 describe('GHL selector registry', () => {
@@ -115,5 +120,78 @@ describe('multi-theme bundle compiler', () => {
     const out = compileTheme(cfg, { mode: 'preview' });
     expect(out.css).toContain('[data-ghl-part="sidebar"]');
     expect(out.css).toContain(tokens.primary);
+  });
+});
+
+describe('hosted JS compiler and loader snippet', () => {
+  it('bundles CSS + fonts + runtime JS into one self-contained valid script with safe escaping', () => {
+    const cfg = createDefaultThemeConfig();
+    cfg.id = 'agency-main';
+    cfg.name = 'Agency Main';
+    cfg.customCss = {
+      code: '.note::after { content: "</style></script>"; }',
+      scopeToTheme: true,
+    };
+
+    const res = compileHostedScript([cfg], { slug: 'Agency Main!' });
+    expect(res.slug).toBe('agency-main');
+    expect(res.filename).toBe('agency-main.js');
+    expect(res.targetSummary).toBe('All Sub-Accounts');
+    expect(res.hostedJs).toContain('adios-hosted-css-agency-main');
+    expect(res.hostedJs).toContain('__ADIOS_THEME_CONTROLLER__');
+    expect(res.hostedJs).not.toContain('</script>');
+    expect(res.hostedJs).not.toContain('</style>');
+    expect(() => new Function(res.hostedJs)).not.toThrow();
+  });
+
+  it('applies targetOverrideLocationId and extracts Location ID from a full GHL URL', () => {
+    const cfg = createDefaultThemeConfig();
+    cfg.id = 'vip-client';
+    const res = compileHostedScript([cfg], {
+      slug: 'vip-client',
+      targetOverrideLocationId: 'https://app.gohighlevel.com/v2/location/LocXYZ98765/dashboard',
+    });
+
+    expect(res.locationId).toBe('LocXYZ98765');
+    expect(res.targetSummary).toBe('Location ID: LocXYZ98765');
+    expect(res.hostedJs).toContain('LocXYZ98765');
+    expect(() => new Function(res.hostedJs)).not.toThrow();
+  });
+
+  it('compiles a multi-theme bundle into one hosted JS file with target summary', () => {
+    const base = createDefaultThemeConfig();
+    base.id = 'base-all';
+    base.targeting.mode = 'all';
+
+    const override = createDefaultThemeConfig();
+    override.id = 'sub-one';
+    override.targeting.mode = 'single';
+    override.targeting.locationId = 'SUB_LOC_1';
+
+    const res = compileHostedScript([base, override], { slug: 'agency-suite', compact: true });
+    expect(res.targetSummary).toBe('Multi-Theme Bundle (1 base, 1 location override)');
+    expect(res.hostedJs).toContain('base-all');
+    expect(res.hostedJs).toContain('sub-one');
+    expect(res.hostedJs).toContain('SUB_LOC_1');
+    expect(() => new Function(res.hostedJs)).not.toThrow();
+  });
+
+  it('builds valid GHL Custom JS and HTML tag loader snippets', () => {
+    const ghlJs = buildLoaderSnippet({
+      origin: 'https://themes.ad-ios.com/',
+      slug: 'client-portal',
+      targetSummary: 'Location ID: ABC123',
+      style: 'ghl-js',
+    });
+    expect(ghlJs).toContain('https://themes.ad-ios.com/scripts/client-portal.js');
+    expect(ghlJs).toContain('Target: Location ID: ABC123');
+    expect(() => new Function(ghlJs)).not.toThrow();
+
+    const htmlTag = buildLoaderSnippet({
+      origin: 'https://themes.ad-ios.com',
+      slug: 'client-portal',
+      style: 'html-tag',
+    });
+    expect(htmlTag).toBe('<script src="https://themes.ad-ios.com/scripts/client-portal.js" async></script>');
   });
 });

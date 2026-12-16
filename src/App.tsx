@@ -12,6 +12,7 @@ export default function App() {
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [exportInitialMode, setExportInitialMode] = useState<'single' | 'bundle'>('single');
+  const [exportInitialTab, setExportInitialTab] = useState<'hosted' | 'css' | 'js' | 'guide'>('css');
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
 
@@ -28,8 +29,14 @@ export default function App() {
     <div className="min-h-screen lg:h-screen flex flex-col bg-[#EEF3F9] text-slate-900 overflow-x-hidden">
       <HeaderBar
         onOpenLibrary={() => setLibraryOpen(true)}
+        onOpenHostedScript={() => {
+          setExportInitialMode('single');
+          setExportInitialTab('hosted');
+          setExportOpen(true);
+        }}
         onOpenExport={() => {
           setExportInitialMode('single');
+          setExportInitialTab('css');
           setExportOpen(true);
         }}
         onOpenTour={() => setTourOpen(true)}
@@ -44,9 +51,10 @@ export default function App() {
       {/* Native <dialog> Modals */}
       <TemplateModal open={templatesOpen} onClose={() => setTemplatesOpen(false)} />
       <ExportModal
-        key={`${exportOpen}-${exportInitialMode}`}
+        key={`${exportOpen}-${exportInitialMode}-${exportInitialTab}`}
         open={exportOpen}
         initialMode={exportInitialMode}
+        initialTab={exportInitialTab}
         onClose={() => setExportOpen(false)}
       />
       <ThemeLibraryModal
@@ -54,6 +62,7 @@ export default function App() {
         onClose={() => setLibraryOpen(false)}
         onExportBundle={() => {
           setExportInitialMode('bundle');
+          setExportInitialTab('hosted');
           setExportOpen(true);
         }}
       />

@@ -65,3 +65,4 @@ export * from './colorEngine';
 export * from './ghlSelectors';
 export * from './compileCss';
 export * from './compileJs';
+export * from './compileHostedJs';

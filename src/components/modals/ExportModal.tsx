@@ -1,21 +1,53 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Check,
+  CheckCircle2,
   Copy,
   Download,
+  ExternalLink,
   FileJson,
   Layers,
+  Loader2,
+  Rocket,
+  Server,
+  Target,
   Terminal,
+  Trash2,
 } from 'lucide-react';
-import { compileTheme, compileThemeBundle, type ThemeConfig } from '../../engine';
+import { AGENCY_BRAND } from '../../config/agencyBrand';
+import {
+  buildLoaderSnippet,
+  compileHostedScript,
+  compileTheme,
+  compileThemeBundle,
+  extractLocationId,
+  slugifyThemeId,
+  type ThemeConfig,
+} from '../../engine';
 import { useThemeStore } from '../../state/themeStore';
 import { ModalDialog } from '../ui/ModalDialog';
 import { SegmentedControl } from '../ui/SegmentedControl';
 
+type ExportTab = 'hosted' | 'css' | 'js' | 'guide';
+type HostedView = 'ghl-js' | 'html-tag' | 'hosted-source';
+
+interface HostedScriptRecord {
+  slug: string;
+  filename: string;
+  url: string;
+  bytes: number;
+  updatedAt: string;
+  themeName: string;
+  mode: 'single' | 'bundle';
+  targetSummary: string;
+  locationId: string;
+}
+
 interface ExportModalProps {
   open: boolean;
   initialMode?: 'single' | 'bundle';
+  initialTab?: ExportTab;
   onClose: () => void;
 }
 
@@ -29,18 +61,55 @@ function downloadFile(filename: string, content: string, mime: string) {
   URL.revokeObjectURL(url);
 }
 
-export function ExportModal({ open, initialMode = 'single', onClose }: ExportModalProps) {
+function getDefaultOrigin(): string {
+  if (typeof window !== 'undefined') {
+    const { hostname, origin } = window.location;
+    if (hostname && hostname !== 'localhost' && hostname !== '127.0.0.1') {
+      return origin;
+    }
+  }
+  return AGENCY_BRAND.hostedBaseUrl;
+}
+
+export function ExportModal({
+  open,
+  initialMode = 'single',
+  initialTab = 'css',
+  onClose,
+}: ExportModalProps) {
   const config = useThemeStore((s) => s.config);
   const savedThemes = useThemeStore((s) => s.savedThemes);
+  const updateConfig = useThemeStore((s) => s.updateConfig);
   const showToast = useThemeStore((s) => s.showToast);
 
   const [exportMode, setExportMode] = useState<'single' | 'bundle'>(initialMode);
-  const [activeTab, setActiveTab] = useState<'css' | 'js' | 'guide'>('css');
+  const [activeTab, setActiveTab] = useState<ExportTab>(initialTab);
   const [compact, setCompact] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>(() =>
     savedThemes.map((t) => t.id)
   );
-  const [copiedKey, setCopiedKey] = useState<'css' | 'js' | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  // Hosted JS tab state
+  const [customSlug, setCustomSlug] = useState<string>(() =>
+    initialMode === 'bundle'
+      ? 'ad-ios-bundle'
+      : slugifyThemeId(config.id || config.name, 'adios-theme')
+  );
+  const [slugDirty, setSlugDirty] = useState(false);
+  const [hostedView, setHostedView] = useState<HostedView>('ghl-js');
+  const [publishing, setPublishing] = useState(false);
+  const [publishResult, setPublishResult] = useState<{
+    url: string;
+    filename: string;
+    bytes: number;
+    updatedAt: string;
+  } | null>(null);
+  const [vpsOffline, setVpsOffline] = useState(false);
+  const [vpsError, setVpsError] = useState<string | null>(null);
+  const [publicBaseUrl, setPublicBaseUrl] = useState<string>(getDefaultOrigin);
+  const [vpsScripts, setVpsScripts] = useState<HostedScriptRecord[]>([]);
+  const [loadingScripts, setLoadingScripts] = useState(false);
 
   const bundleCandidates: ThemeConfig[] = useMemo(() => {
     const map = new Map<string, ThemeConfig>();
@@ -58,6 +127,14 @@ export function ExportModal({ open, initialMode = 'single', onClose }: ExportMod
 
   const baseThemeCount = activeBundleThemes.filter((t) => t.targeting.mode === 'all').length;
 
+  const effectiveSlug = useMemo(() => {
+    const fallback =
+      exportMode === 'bundle'
+        ? 'ad-ios-bundle'
+        : slugifyThemeId(config.id || config.name, 'adios-theme');
+    return slugifyThemeId(customSlug || fallback, fallback);
+  }, [customSlug, exportMode, config.id, config.name]);
+
   const compiled = useMemo(() => {
     if (exportMode === 'bundle') {
       return compileThemeBundle(activeBundleThemes, { compact });
@@ -65,15 +142,141 @@ export function ExportModal({ open, initialMode = 'single', onClose }: ExportMod
     return compileTheme(config, { mode: 'production', compact });
   }, [exportMode, activeBundleThemes, config, compact]);
 
-  const copyCode = async (kind: 'css' | 'js') => {
-    const text = kind === 'css' ? compiled.css : compiled.js;
+  const hosted = useMemo(() => {
+    const themes = exportMode === 'bundle' ? activeBundleThemes : [config];
+    return compileHostedScript(themes, { slug: effectiveSlug, compact });
+  }, [exportMode, activeBundleThemes, config, effectiveSlug, compact]);
+
+  const loaderSnippet = useMemo(
+    () =>
+      buildLoaderSnippet({
+        origin: publicBaseUrl,
+        slug: hosted.slug,
+        targetSummary: hosted.targetSummary,
+        style: hostedView === 'html-tag' ? 'html-tag' : 'ghl-js',
+      }),
+    [publicBaseUrl, hosted.slug, hosted.targetSummary, hostedView]
+  );
+
+  const fetchVpsScripts = useCallback(async () => {
+    setLoadingScripts(true);
+    try {
+      const res = await fetch('/api/scripts', { headers: { Accept: 'application/json' } });
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok || !contentType.includes('application/json')) {
+        setVpsOffline(true);
+        return;
+      }
+      const data = await res.json();
+      setVpsOffline(false);
+      if (typeof data.publicBaseUrl === 'string' && data.publicBaseUrl) {
+        setPublicBaseUrl(data.publicBaseUrl);
+      }
+      if (Array.isArray(data.scripts)) {
+        setVpsScripts(data.scripts);
+      }
+    } catch {
+      setVpsOffline(true);
+    } finally {
+      setLoadingScripts(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (open) {
+      fetchVpsScripts();
+    }
+  }, [open, fetchVpsScripts]);
+
+  const handleModeChange = (nextMode: 'single' | 'bundle') => {
+    setExportMode(nextMode);
+    if (!slugDirty) {
+      setCustomSlug(
+        nextMode === 'bundle'
+          ? 'ad-ios-bundle'
+          : slugifyThemeId(config.id || config.name, 'adios-theme')
+      );
+    }
+  };
+
+  const copyText = async (key: string, text: string, label: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      setCopiedKey(kind);
-      showToast(`Copied ${kind.toUpperCase()} to clipboard`);
+      setCopiedKey(key);
+      showToast(`Copied ${label} to clipboard`);
       setTimeout(() => setCopiedKey(null), 1800);
     } catch {
       showToast('Clipboard blocked — use Download or select text manually');
+    }
+  };
+
+  const handlePublishToVps = async () => {
+    setPublishing(true);
+    setVpsError(null);
+    try {
+      const res = await fetch('/api/scripts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          slug: hosted.slug,
+          code: hosted.hostedJs,
+          meta: {
+            themeName:
+              exportMode === 'bundle'
+                ? `Bundle (${activeBundleThemes.length} themes)`
+                : config.name,
+            mode: exportMode,
+            targetSummary: hosted.targetSummary,
+            locationId: hosted.locationId,
+          },
+        }),
+      });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        setVpsOffline(true);
+        setVpsError(
+          'VPS hosting API is not reachable from local dev. Open on https://themes.ad-ios.com to save directly, or download the .js file below.'
+        );
+        return;
+      }
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setVpsError(data.error || 'Failed to save script to VPS.');
+        return;
+      }
+      setVpsOffline(false);
+      setPublishResult({
+        url: data.url,
+        filename: data.filename,
+        bytes: data.bytes,
+        updatedAt: data.updatedAt,
+      });
+      showToast(`Saved ${data.filename} to VPS`);
+      fetchVpsScripts();
+    } catch {
+      setVpsOffline(true);
+      setVpsError(
+        'Could not reach /api/scripts. Open on https://themes.ad-ios.com to save directly to VPS.'
+      );
+    } finally {
+      setPublishing(false);
+    }
+  };
+
+  const handleDeleteVpsScript = async (slug: string) => {
+    try {
+      const res = await fetch(`/api/scripts/${encodeURIComponent(slug)}`, {
+        method: 'DELETE',
+      });
+      if (res.ok) {
+        setVpsScripts((prev) => prev.filter((s) => s.slug !== slug));
+        if (publishResult?.filename === `${slug}.js`) {
+          setPublishResult(null);
+        }
+        showToast(`Deleted ${slug}.js from VPS`);
+      }
+    } catch {
+      showToast('Failed to delete script from VPS');
     }
   };
 
@@ -84,13 +287,15 @@ export function ExportModal({ open, initialMode = 'single', onClose }: ExportMod
   };
 
   const formatKb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
+  const hostedOutputText =
+    hostedView === 'hosted-source' ? hosted.hostedJs : loaderSnippet;
 
   return (
     <ModalDialog
       open={open}
       onClose={onClose}
-      title="Export GoHighLevel Install Code"
-      subtitle="Paste into Agency View → Settings → Company → White Label → Custom CSS & Custom JS."
+      title="Export & Host GoHighLevel Theme"
+      subtitle="Generate a self-contained hosted JS file on your VPS (CSS + JS + Sub-Account targeting) or copy raw Custom CSS & JS."
       headerRight={
         <button
           type="button"
@@ -115,7 +320,7 @@ export function ExportModal({ open, initialMode = 'single', onClose }: ExportMod
             <SegmentedControl<'single' | 'bundle'>
               ariaLabel="Export mode"
               value={exportMode}
-              onChange={setExportMode}
+              onChange={handleModeChange}
               options={[
                 { value: 'single', label: 'Current Theme' },
                 { value: 'bundle', label: `Multi-Theme Bundle (${bundleCandidates.length})` },
@@ -136,7 +341,9 @@ export function ExportModal({ open, initialMode = 'single', onClose }: ExportMod
               ]}
             />
             <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-mono text-slate-600">
-              CSS {formatKb(compiled.stats.cssBytes)} · JS {formatKb(compiled.stats.jsBytes)}
+              {activeTab === 'hosted'
+                ? `Hosted JS ${formatKb(hosted.hostedBytes)}`
+                : `CSS ${formatKb(compiled.stats.cssBytes)} · JS ${formatKb(compiled.stats.jsBytes)}`}
             </span>
           </div>
         </div>
@@ -196,14 +403,15 @@ export function ExportModal({ open, initialMode = 'single', onClose }: ExportMod
           </div>
         )}
 
-        {/* Code / Guide Tabs */}
-        <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-          <div className="flex items-center gap-1.5">
+        {/* Code / Hosted / Guide Tabs */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
+                { id: 'hosted', label: 'Hosted JS (VPS)' },
                 { id: 'css', label: '1. Custom CSS' },
                 { id: 'js', label: '2. Custom JS' },
-                { id: 'guide', label: 'Install & Debug Guide' },
+                { id: 'guide', label: 'Install & Debug' },
               ] as const
             ).map((tab) => (
               <button
@@ -212,7 +420,9 @@ export function ExportModal({ open, initialMode = 'single', onClose }: ExportMod
                 onClick={() => setActiveTab(tab.id)}
                 className={`rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-colors cursor-pointer ${
                   activeTab === tab.id
-                    ? 'bg-slate-900 text-white'
+                    ? tab.id === 'hosted'
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-slate-900 text-white'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                 }`}
               >
@@ -221,7 +431,7 @@ export function ExportModal({ open, initialMode = 'single', onClose }: ExportMod
             ))}
           </div>
 
-          {activeTab !== 'guide' && (
+          {(activeTab === 'css' || activeTab === 'js') && (
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
@@ -239,7 +449,13 @@ export function ExportModal({ open, initialMode = 'single', onClose }: ExportMod
               </button>
               <button
                 type="button"
-                onClick={() => copyCode(activeTab)}
+                onClick={() =>
+                  copyText(
+                    activeTab,
+                    activeTab === 'css' ? compiled.css : compiled.js,
+                    activeTab.toUpperCase()
+                  )
+                }
                 className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 px-3 py-1.5 text-[11.5px] font-semibold text-white cursor-pointer"
               >
                 {copiedKey === activeTab ? (
@@ -257,10 +473,337 @@ export function ExportModal({ open, initialMode = 'single', onClose }: ExportMod
         </div>
 
         {/* Tab Body */}
-        {activeTab === 'guide' ? (
+        {activeTab === 'hosted' ? (
+          <div className="space-y-3.5">
+            {/* Script Filename + Target Sub-Account Configuration */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50/75 p-3.5 space-y-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {/* Slug / Filename */}
+                <div className="space-y-1">
+                  <label
+                    htmlFor="hosted-script-slug"
+                    className="block text-[11.5px] font-semibold text-slate-700"
+                  >
+                    Hosted Script Filename (saved on VPS)
+                  </label>
+                  <div className="flex items-center rounded-lg border border-slate-200 bg-white focus-within:border-emerald-500 overflow-hidden">
+                    <span className="px-2.5 py-1.5 text-[11px] font-mono text-slate-400 bg-slate-50 border-r border-slate-200 shrink-0">
+                      /scripts/
+                    </span>
+                    <input
+                      id="hosted-script-slug"
+                      type="text"
+                      value={customSlug}
+                      onChange={(e) => {
+                        setCustomSlug(e.target.value);
+                        setSlugDirty(true);
+                      }}
+                      placeholder="my-client-theme"
+                      className="min-w-0 flex-1 px-2.5 py-1.5 text-[12px] font-mono text-slate-800 focus:outline-none"
+                    />
+                    <span className="px-2 py-1.5 text-[11px] font-mono text-slate-400 bg-slate-50 border-l border-slate-200 shrink-0">
+                      .js
+                    </span>
+                  </div>
+                  <div className="text-[10.5px] font-mono text-slate-500 truncate">
+                    URL: {publicBaseUrl}/scripts/{hosted.filename}
+                  </div>
+                </div>
+
+                {/* Target Sub-Account */}
+                <div className="space-y-1">
+                  <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-700">
+                    <Target className="h-3.5 w-3.5 text-emerald-600" />
+                    Target Sub-Account
+                  </div>
+                  {exportMode === 'single' ? (
+                    <div className="space-y-1.5">
+                      <SegmentedControl<'all' | 'single'>
+                        ariaLabel="Hosted script target scope"
+                        size="sm"
+                        value={config.targeting.mode}
+                        onChange={(mode) =>
+                          updateConfig((prev) => ({
+                            ...prev,
+                            targeting: { ...prev.targeting, mode },
+                          }))
+                        }
+                        options={[
+                          { value: 'all', label: 'All Sub-Accounts' },
+                          { value: 'single', label: 'Specific Location ID' },
+                        ]}
+                      />
+                      {config.targeting.mode === 'single' && (
+                        <input
+                          type="text"
+                          value={config.targeting.locationId}
+                          onChange={(e) => {
+                            const nextId = extractLocationId(e.target.value);
+                            updateConfig((prev) => ({
+                              ...prev,
+                              targeting: { ...prev.targeting, locationId: nextId },
+                            }));
+                          }}
+                          placeholder="Paste Location ID or full GHL /v2/location/... URL"
+                          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] font-mono text-slate-800 focus:border-emerald-500 focus:outline-none"
+                        />
+                      )}
+                    </div>
+                  ) : (
+                    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11.5px] text-slate-700">
+                      <div className="font-semibold text-slate-800">{hosted.targetSummary}</div>
+                      <div className="text-[10.5px] text-slate-500 mt-0.5">
+                        Each bundled theme applies automatically to its configured Location ID.
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Publish Action Row */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200/80">
+                <div className="text-[11px] text-slate-600">
+                  Contains: <strong>Google Fonts</strong> + <strong>Scoped CSS</strong> (
+                  {formatKb(hosted.cssBytes)}) + <strong>Runtime JS &amp; Targeting</strong> (
+                  {formatKb(hosted.jsBytes)})
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadFile(
+                        hosted.filename,
+                        hosted.hostedJs,
+                        'application/javascript'
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-[12px] font-semibold text-slate-700 cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Download {hosted.filename}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={publishing}
+                    onClick={handlePublishToVps}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 px-3.5 py-1.5 text-[12px] font-semibold text-white shadow-sm cursor-pointer"
+                  >
+                    {publishing ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        Saving to VPS...
+                      </>
+                    ) : (
+                      <>
+                        <Rocket className="h-3.5 w-3.5" />
+                        Generate &amp; Save to VPS
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {/* Success / Offline / Error Notices */}
+              {publishResult && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11.5px] text-emerald-900">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                    <span className="truncate">
+                      Saved <strong>{publishResult.filename}</strong> ({formatKb(publishResult.bytes)}) to VPS — live at{' '}
+                      <code className="font-mono text-emerald-800">{publishResult.url}</code>
+                    </span>
+                  </div>
+                  <a
+                    href={publishResult.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline shrink-0"
+                  >
+                    Open File <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              )}
+
+              {vpsError && (
+                <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] text-amber-900">
+                  <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                  <span>{vpsError}</span>
+                </div>
+              )}
+
+              {vpsOffline && !vpsError && (
+                <div className="flex items-start gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] text-slate-600">
+                  <Server className="h-3.5 w-3.5 text-slate-400 shrink-0 mt-0.5" />
+                  <span>
+                    Local dev preview detected — open the builder on{' '}
+                    <code className="font-mono">{AGENCY_BRAND.hostedBaseUrl}</code> to save directly into your VPS folder, or download{' '}
+                    <code className="font-mono">{hosted.filename}</code> manually.
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Output Loader / Source Viewer */}
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <SegmentedControl<HostedView>
+                  ariaLabel="Hosted script output view"
+                  size="sm"
+                  fullWidth={false}
+                  value={hostedView}
+                  onChange={setHostedView}
+                  options={[
+                    { value: 'ghl-js', label: 'GHL Custom JS Loader' },
+                    { value: 'html-tag', label: '<script> Tag' },
+                    { value: 'hosted-source', label: `Full ${hosted.filename}` },
+                  ]}
+                />
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    copyText(
+                      `hosted-${hostedView}`,
+                      hostedOutputText,
+                      hostedView === 'hosted-source'
+                        ? hosted.filename
+                        : hostedView === 'html-tag'
+                          ? '<script> tag'
+                          : 'GHL Loader JS'
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-1.5 text-[11.5px] font-semibold text-white cursor-pointer"
+                >
+                  {copiedKey === `hosted-${hostedView}` ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" /> Copied!
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      {hostedView === 'hosted-source'
+                        ? `Copy ${hosted.filename}`
+                        : hostedView === 'html-tag'
+                          ? 'Copy <script> Tag'
+                          : 'Copy GHL Loader JS'}
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <pre className="rounded-xl bg-slate-950 text-slate-100 p-4 text-[11.5px] font-mono overflow-auto max-h-[260px] adios-scroll border border-slate-800 whitespace-pre-wrap break-all">
+                {hostedOutputText}
+              </pre>
+            </div>
+
+            {/* Saved Scripts on VPS */}
+            {!vpsOffline && (
+              <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-[12px] font-semibold text-slate-800">
+                    <Server className="h-3.5 w-3.5 text-emerald-600" />
+                    Hosted Scripts on VPS ({vpsScripts.length})
+                  </div>
+                  <span className="text-[10.5px] font-mono text-slate-400">
+                    /home/n8n/adios-theme-builder/scripts/
+                  </span>
+                </div>
+
+                {loadingScripts ? (
+                  <div className="text-[11.5px] text-slate-500 py-2">Loading hosted scripts...</div>
+                ) : vpsScripts.length === 0 ? (
+                  <div className="text-[11.5px] text-slate-500 py-1">
+                    No scripts saved on the VPS yet. Click <strong>Generate &amp; Save to VPS</strong> above to publish your first one.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100 max-h-40 overflow-y-auto adios-scroll">
+                    {vpsScripts.map((item) => (
+                      <div
+                        key={item.slug}
+                        className="flex flex-wrap items-center justify-between gap-2 py-2 text-[11.5px]"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-semibold text-slate-900">
+                              {item.filename}
+                            </span>
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-mono text-slate-600">
+                              {formatKb(item.bytes)}
+                            </span>
+                          </div>
+                          <div className="text-[10.5px] text-slate-500 truncate">
+                            {item.themeName} · {item.targetSummary}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              copyText(
+                                `list-${item.slug}`,
+                                buildLoaderSnippet({
+                                  origin: publicBaseUrl,
+                                  slug: item.slug,
+                                  targetSummary: item.targetSummary,
+                                  style: 'ghl-js',
+                                }),
+                                `${item.filename} loader`
+                              )
+                            }
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-700 cursor-pointer"
+                          >
+                            {copiedKey === `list-${item.slug}` ? (
+                              <>
+                                <Check className="h-3 w-3 text-emerald-600" /> Copied
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3 w-3" /> Loader
+                              </>
+                            )}
+                          </button>
+                          <a
+                            href={item.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            title="Open hosted JS file"
+                            className="p-1.5 rounded-md border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50"
+                          >
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteVpsScript(item.slug)}
+                            title={`Delete ${item.filename}`}
+                            className="p-1.5 rounded-md border border-slate-200 text-slate-400 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50 cursor-pointer"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        ) : activeTab === 'guide' ? (
           <div className="space-y-3 text-[12.5px] text-slate-700 leading-relaxed">
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 space-y-2">
+              <div className="font-bold text-emerald-950">Option A: Hosted JS (Recommended — 1-Paste Auto-Updates)</div>
+              <ol className="list-decimal list-inside space-y-1.5 text-emerald-950/90">
+                <li>Open the <strong>Hosted JS (VPS)</strong> tab, choose your script filename and target sub-account, and click <strong>Generate &amp; Save to VPS</strong>.</li>
+                <li>Copy the <strong>GHL Custom JS Loader</strong> snippet.</li>
+                <li>Paste it once into <strong>Agency View → Settings → Company → White Label → Custom JavaScript</strong> and save (no Custom CSS paste needed).</li>
+                <li>Whenever you update the theme later, click <strong>Generate &amp; Save to VPS</strong> with the same filename — GHL picks up the update automatically on refresh.</li>
+              </ol>
+            </div>
+
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2">
-              <div className="font-bold text-slate-900">Step-by-step GHL Installation</div>
+              <div className="font-bold text-slate-900">Option B: Manual Custom CSS + Custom JS</div>
               <ol className="list-decimal list-inside space-y-1.5">
                 <li>Switch to your <strong>Agency View</strong> in GoHighLevel.</li>
                 <li>Open <strong>Settings → Company → White Label</strong>.</li>
@@ -273,7 +816,7 @@ export function ExportModal({ open, initialMode = 'single', onClose }: ExportMod
             <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-4 space-y-1.5">
               <div className="flex items-center gap-1.5 font-bold text-blue-950">
                 <Terminal className="h-4 w-4 text-blue-600" />
-                Live Selector Diagnostics (Classic & New Design Experience)
+                Live Selector Diagnostics (Classic &amp; New Design Experience)
               </div>
               <p className="text-[12px] text-blue-900/90">
                 Append <code>?adios_debug=1</code> to any GHL URL or run{' '}

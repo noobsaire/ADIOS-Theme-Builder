@@ -105,7 +105,7 @@ export function compileBundleJs(
 
     function detectContext() {
       var path = window.location.pathname || '/';
-      var locMatch = path.match(/\\/v2\\/location\\/([^/?#]+)/i);
+      var locMatch = path.match(/\\/(?:v2\\/)?location\\/([^/?#]+)/i);
       if (locMatch && locMatch[1]) {
         return { scope: 'location', locationId: locMatch[1], path: path };
       }

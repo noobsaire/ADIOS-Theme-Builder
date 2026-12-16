@@ -2,26 +2,45 @@ services:
   adios-theme-builder:
     container_name: adios-theme-builder
     build: .
+    user: "1002:1002"
     restart: unless-stopped
+    environment:
+      - PORT=3000
+      - DIST_DIR=/app/dist
+      - SCRIPTS_DIR=/data/scripts
+      - PUBLIC_BASE_URL=https://themes.ad-ios.com
+    volumes:
+      - ./scripts:/data/scripts
     networks:
       - n8n_default
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=n8n_default"
+      # Protected builder UI + /api/scripts publish endpoints (Basic Auth)
       - "traefik.http.routers.adios-theme-builder.rule=Host(`themes.ad-ios.com`)"
       - "traefik.http.routers.adios-theme-builder.entrypoints=websecure"
       - "traefik.http.routers.adios-theme-builder.tls=true"
       - "traefik.http.routers.adios-theme-builder.tls.certresolver=letsencrypt"
       - "traefik.http.routers.adios-theme-builder.middlewares=adios-theme-builder-auth"
       - "traefik.http.routers.adios-theme-builder.service=adios-theme-builder"
+      # Public hosted JS files (/scripts/*.js) — NO Basic Auth so GoHighLevel can load them
+      - "traefik.http.routers.adios-theme-builder-scripts.rule=Host(`themes.ad-ios.com`) && PathPrefix(`/scripts/`)"
+      - "traefik.http.routers.adios-theme-builder-scripts.priority=200"
+      - "traefik.http.routers.adios-theme-builder-scripts.entrypoints=websecure"
+      - "traefik.http.routers.adios-theme-builder-scripts.tls=true"
+      - "traefik.http.routers.adios-theme-builder-scripts.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.adios-theme-builder-scripts.service=adios-theme-builder"
+      # HTTP -> HTTPS permanent redirect
       - "traefik.http.routers.adios-theme-builder-http.rule=Host(`themes.ad-ios.com`)"
       - "traefik.http.routers.adios-theme-builder-http.entrypoints=web"
       - "traefik.http.routers.adios-theme-builder-http.middlewares=adios-theme-builder-https-redirect"
       - "traefik.http.middlewares.adios-theme-builder-https-redirect.redirectscheme.scheme=https"
       - "traefik.http.middlewares.adios-theme-builder-https-redirect.redirectscheme.permanent=true"
+      # Traefik Basic Auth middleware
       - "traefik.http.middlewares.adios-theme-builder-auth.basicauth.users=${TRAEFIK_BASIC_AUTH_USERS}"
       - "traefik.http.middlewares.adios-theme-builder-auth.basicauth.realm=AD-IOS Theme Builder"
-      - "traefik.http.services.adios-theme-builder.loadbalancer.server.port=80"
+      # Internal service port
+      - "traefik.http.services.adios-theme-builder.loadbalancer.server.port=3000"
 
 networks:
   n8n_default:

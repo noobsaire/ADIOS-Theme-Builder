@@ -4,5 +4,6 @@ export const AGENCY_BRAND = {
   tagline: 'GoHighLevel White-Label Studio',
   defaultAgencyName: 'AD-IOS Digital',
   defaultDomain: 'app.ad-ios.io',
+  hostedBaseUrl: 'https://themes.ad-ios.com',
   storageKey: 'adios_theme_library_v1',
 } as const;

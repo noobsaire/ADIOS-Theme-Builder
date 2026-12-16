@@ -1,15 +1,21 @@
 import { useEffect } from 'react';
-import { Code2, Compass, FolderHeart, Redo2, Save, Undo2 } from 'lucide-react';
+import { Code2, Compass, FolderHeart, Redo2, Rocket, Save, Undo2 } from 'lucide-react';
 import { AGENCY_BRAND } from '../config/agencyBrand';
 import { useThemeStore } from '../state/themeStore';
 
 interface HeaderBarProps {
   onOpenLibrary: () => void;
+  onOpenHostedScript: () => void;
   onOpenExport: () => void;
   onOpenTour: () => void;
 }
 
-export function HeaderBar({ onOpenLibrary, onOpenExport, onOpenTour }: HeaderBarProps) {
+export function HeaderBar({
+  onOpenLibrary,
+  onOpenHostedScript,
+  onOpenExport,
+  onOpenTour,
+}: HeaderBarProps) {
   const themeName = useThemeStore((s) => s.config.name);
   const isDirty = useThemeStore((s) => s.isDirty);
   const canUndo = useThemeStore((s) => s.past.length > 0);
@@ -155,6 +161,16 @@ export function HeaderBar({ onOpenLibrary, onOpenExport, onOpenTour }: HeaderBar
         >
           <Compass className="h-3.5 w-3.5" />
           Quick tour
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenHostedScript}
+          title="Generate self-contained hosted JS (CSS + JS + Sub-Account) on your VPS"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] px-3 py-1.5 text-[12.5px] font-semibold text-white shadow-sm shadow-emerald-600/25 transition-all cursor-pointer"
+        >
+          <Rocket className="h-3.5 w-3.5" />
+          <span>Generate JS</span>
         </button>
 
         <button
