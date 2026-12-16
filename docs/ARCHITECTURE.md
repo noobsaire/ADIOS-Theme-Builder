@@ -1,0 +1,94 @@
+# Architecture — AD-IOS Theme Builder
+
+Authoritative technical reference for the compiler engine, runtime controller, hosting server, selector strategy, and preview simulator. (Supersedes the v1 spec in `docs/superpowers/specs/2026-12-16-ad-ios-theme-builder-design.md`.)
+
+## 1. System Overview
+
+```
+Builder SPA (src/components/, src/state/themeStore.ts)
+   │
+   ├── Live Preview ──► IframePortal + GhlSimulator (src/components/preview/)
+   │
+   └── Compiler Engine (src/engine/, framework-agnostic, no React imports)
+          ├── compileCss.ts       ──► Scoped CSS (html[data-ag-theme="<key>"])
+          ├── compileJs.ts        ──► SPA Runtime Controller (window.__ADIOS_THEME_CONTROLLER__)
+          └── compileHostedJs.ts  ──► Hosted JS bundle + CSS sidecar + loader snippets
+                                         │
+                                         ▼
+                              Node Server (server/index.mjs)
+                               ├── /api/scripts (Basic Auth via Traefik)
+                               ├── /scripts/*.js|css (Public CORS + ETag + gzip)
+                               └── /* (Built Vite SPA from dist/)
+```
+
+### Key Boundaries
+
+- **`src/engine/`**: Zero React imports. Pure TypeScript modules (`schema.ts`, `templates.ts`, `colorEngine.ts`, `ghlSelectors.ts`, `compileCss.ts`, `compileJs.ts`, `compileHostedJs.ts`, `index.ts`).
+- **`src/state/themeStore.ts`**: Zustand store managing active `ThemeConfig`, undo/redo history, saved local theme library (`localStorage`), and preview state.
+- **`server/index.mjs`**: Zero-dependency Node HTTP server handling both the authenticated builder SPA/API and public GHL script hosting.
+
+## 2. Compiler Pipeline
+
+### Schema & Color Engine (`schema.ts`, `colorEngine.ts`)
+
+- `ThemeConfig` covers 12 builder sections (brand identity, colors/gradients, typography, layout/effects, nav style, menu editor, welcome banner, login page, opportunities board, buttons/privacy, targeting/scope, custom CSS).
+- `computeThemeTokens()` computes WCAG-checked contrast tokens (`--ag-on-primary`, `--ag-on-accent`, `--ag-on-banner`, auto-adapted sidebar text/hover/active states) and perceptual gradients using `in oklab` with `@supports (background: linear-gradient(in oklab, white, black))` progressive fallback.
+
+### CSS Compiler (`compileCss.ts`)
+
+- Emits CSS scoped exclusively under `html[data-ag-theme="<themeKey>"]` so multiple themes can coexist in GHL's single global Custom CSS box without leaking across sub-accounts.
+- Supports `mode: 'production' | 'preview'` and `compact?: boolean`.
+- Sets `--ag-*` custom properties per theme (`--ag-primary`, `--ag-sidebar-bg`, `--ag-canvas-bg`, `--ag-surface-bg`, `--ag-radius-*`, `--ag-stage-1..5`, etc.).
+- **Known limitation (Issue #3)**: `compileBundleCss()` currently re-emits the full structural CSS per theme (`~43 KB` single theme → `~245 KB` for a 5-theme bundle) instead of emitting shared structural rules once with per-theme token blocks.
+
+### Runtime Controller (`compileJs.ts`)
+
+- Registers one or more theme payloads into a single global: `window.__ADIOS_THEME_CONTROLLER__`.
+- **Targeting & precedence**:
+  - Detects context (`location` + `locationId`, `login`, or `agency`) via `window.AppUtils.RouteHelper` / `window.location.pathname` and `window.AppUtils.Utilities.getCurrentLocation()`.
+  - Optional hostname restriction (`targeting.restrictToDomain`).
+  - `targeting.mode === 'single'` (exact `locationId` match) takes precedence over `targeting.mode === 'all'` base themes.
+- **Attributes set on `<html>`**: `data-ag-theme`, `data-ag-scope`, `data-ag-layout`, `data-ag-topbar`, `data-ghl-location-id`, and `data-ag-privacy`.
+- **DOM injections** (all marked `data-custom-injected="true"` and removed by `cleanupInjected()`):
+  - `#adios-welcome-banner` (dashboard greeting/clock/quick-links)
+  - `#adios-privacy-eye` (header PII blur toggle)
+  - `#adios-hover-flyout` (sidebar hover sub-route menu)
+  - Sidebar menu patches (`applyMenuPatches`: visibility, flex `order`, label overrides via `GHL_MENU_ID_MAP`).
+- **SPA lifecycle**: Hooks `history.pushState`, `popstate`, `AppUtils.StoreEvents`, and a `MutationObserver` (currently on `#app`, debounced 180 ms — target for narrowing in Issue #5).
+- **Diagnostics**: `window.__ADIOS_THEME_CONTROLLER__.diagnose()` (or `?adios_debug=1`) returns a 20-part selector match table and logs context, layout, `AppUtils` presence, and computed colors.
+
+### Hosted Script & Loaders (`compileHostedJs.ts`)
+
+- `compileHostedScript()` bundles Google Fonts `<link>` injection, inline scoped CSS (`<style id="adios-hosted-css-<slug>">`), `localStorage` caching (`adios_theme_cache_<slug>`), and the runtime JS into `<slug>.js`, plus emits `<slug>.css` as a sidecar.
+- `buildLoaderSnippet()` generates `ghl-js`, `css-import`, `fast-head`, or `html-tag` install snippets.
+- **Known limitations (Issue #4)**:
+  - The `ghl-js` loader appends `?v=` + `Math.floor(Date.now() / 60000)` (cache-busting every minute).
+  - The same CSS is shipped inside `<slug>.js`, served separately as `<slug>.css`, and cached in `localStorage` without a content-hash version check.
+
+## 3. Hosting Server & Deployment (`server/index.mjs`)
+
+| Route | Auth (Traefik) | Behavior |
+| --- | --- | --- |
+| `GET /healthz` | Internal / Healthcheck | Returns `200 ok` |
+| `GET/HEAD/OPTIONS /scripts/<slug>.(js\|css)` | **Public** (priority 200) | Serves persisted script/CSS with `Access-Control-Allow-Origin: *`, `Cross-Origin-Resource-Policy: cross-origin`, weak `ETag` (`304` support), `gzip` compression, and `Cache-Control` (`max-age=300, stale-while-revalidate=86400` when `?v=` present; `max-age=60, must-revalidate` otherwise) |
+| `GET /api/scripts` | Basic Auth | Lists published slugs, sizes, URLs, versions, and metadata from `SCRIPTS_DIR` |
+| `POST /api/scripts` | Basic Auth | Validates slug (`^[a-z0-9][a-z0-9-]{0,63}$`) and size limits (1 MB request body, 750 KB JS/CSS), writes atomically via temp file + `rename`, stores `<slug>.meta.json` |
+| `DELETE /api/scripts/<slug>` | Basic Auth | Deletes `.js`, `.css`, and `.meta.json` |
+| `GET /*` | Basic Auth | Serves built SPA from `DIST_DIR` (`immutable` cache for `/assets/*`, `no-cache` for `.html`, SPA fallback to `index.html`) |
+
+## 4. GHL Selector Strategy & Live DOM Ground Truth
+
+- **Single source of truth**: All GHL selectors live exclusively in [`src/engine/ghlSelectors.ts`](../src/engine/ghlSelectors.ts) (`GHL_SELECTORS`, `GHL_MENU_ID_MAP`, `GHL_FLYOUT_SUBROUTES`).
+- **Selector priority**: Stable IDs (`#sidebar-v2`) → `data-*`/ARIA → semantic structure → class names. Never target Vue scoped attributes (`data-v-*`) or hashed class names.
+- **Verified live DOM structure** (captured 2026-12-17 across 12 routes on `app.ad-ios.com`; full 174-selector table in [`diagnostics/SUMMARY.md`](../diagnostics/SUMMARY.md) and sanitized HTML in [`fixtures/classic/`](../fixtures/classic/)):
+  - **Shell hierarchy**: `div#app` → `.pmd-app--panel-flat` → `.pmd-app__side-dock-main-surface` → `div.sidebar-v2-location.<LOCATION_ID>` containing `aside#sidebar-v2`, a wrapper holding `header.hl_header`, and `section.w-full` (main content).
+  - **Location ID in class name**: GHL appends the sub-account location ID directly to the `class` list of `.sidebar-v2-location` (must always be scrubbed in fixtures/logs).
+  - **Classic shell + modern micro-frontends**: Even on the Classic `#sidebar-v2` + `.hl_header` shell, GHL mounts HighRise/NaiveUI content (`.hr-wrapper-container`, `.hr-card`, `.hr-button--primary*`, `.n-button--primary-type`, `.crm-opportunities-*`, `#location-dashboard`).
+  - **Layout detection bug (Issue #6)**: `detectLayout()` in `compileJs.ts` checks `.app-shell` and `.hr-wrapper-container`, which match inside the Classic shell — causing `data-ag-layout="modern"` on 6/6 THEMED routes.
+  - **Dead selector chains**: All `[data-testid="..."]`, `.v2-*`, and `.hl-v2-*` modern shell selectors matched `0` on all 12 captures (110 total `UNVERIFIED` removal candidates; 18 login selectors remain untested).
+
+## 5. Preview Fidelity Gap
+
+- Today, [`GhlSimulator.tsx`](../src/components/preview/GhlSimulator.tsx) compiles CSS with `mode: 'preview'`, which swaps all GHL selectors for synthetic `[data-ghl-part="..."]` attributes (`~16%` of production CSS size) and renders custom React mock screens.
+- As a result, GHL specificity battles (utility classes like `text-white`, HighRise `.hr-*` rules, inline styles) do not occur in the preview.
+- **Target architecture (Issue #1)**: Render **production** CSS inside the preview iframe against captured, sanitized GHL DOM fixtures ([`fixtures/classic/`](../fixtures/classic/)) plus a lightweight GHL utility baseline stylesheet, backed by automated computed-style tests.

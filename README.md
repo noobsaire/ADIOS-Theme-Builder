@@ -1,0 +1,73 @@
+# AD-IOS Theme Builder
+
+A React + TypeScript white-label theme studio for **GoHighLevel (GHL)** that compiles theme configurations into scoped **Custom CSS + Custom JS** (or self-contained hosted loader scripts) for GHL agency and sub-account portals.
+
+## Stack & Layout
+
+- **Builder UI**: React 19, Vite 6, TypeScript 5, Zustand 5, Tailwind CSS v4 (builder UI only), Vitest 3.
+- **Core Engine (`src/engine/`)**: Framework-agnostic TypeScript compiler (no React imports) — schema, templates, OKLAB/WCAG color math, centralized GHL selector registry (`ghlSelectors.ts`), and CSS/JS/hosted compilers.
+- **Live Preview (`src/components/preview/`)**: Portal-mounted same-origin iframe (`IframePortal`, `GhlSimulator`, 7 screens).
+- **Hosting Server (`server/index.mjs`)**: Lightweight Node HTTP server serving the built SPA, Basic-Auth-protected `/api/scripts` publish endpoints, and public CORS-enabled `/scripts/*.js|css` assets for GHL.
+
+## Quick Start
+
+> **Windows PowerShell note**: If execution policy blocks `npm.ps1`, use `npm.cmd` (e.g. `npm.cmd test`).
+
+```bash
+npm install
+npm run dev         # Start local Vite dev server
+npm run typecheck   # tsc --noEmit
+npm test            # vitest run
+npm run build       # tsc --noEmit && vite build
+```
+
+## Exporting & Installing in GoHighLevel
+
+Open **Export** in the builder header (`src/components/modals/ExportModal.tsx`). You can export a **Single Theme** or a **Multi-Theme Bundle** (where exact `Location ID` themes override an `All Sub-Accounts` base theme).
+
+### Option A — Hosted Script (Recommended)
+
+1. Publish from the **Hosted** tab (`POST /api/scripts`), which writes `/scripts/<slug>.js` and `/scripts/<slug>.css` on the hosting server.
+2. Copy the generated loader snippet into **GHL Agency → Settings → Company → White Label**:
+   - **`ghl-js`** *(Custom JS)*: Injects cached CSS from `localStorage` and loads `/scripts/<slug>.js` with `defer`.
+   - **`css-import`** *(Custom CSS, top of box)*: `@import url("<origin>/scripts/<slug>.css?v=...")` for render-blocking CSS.
+   - **`fast-head`** / **`html-tag`**: Preconnect/preload tags or `<script defer>` tag for custom head injection.
+
+### Option B — Direct Custom CSS & Custom JS Paste
+
+1. Switch to the **Custom CSS** tab and paste into **GHL Agency → Settings → Company → White Label → Custom CSS**.
+2. Switch to the **Custom JS** tab and paste into **GHL Agency → Settings → Company → White Label → Custom JS**.
+
+## Live Diagnostics in GHL
+
+Append `?adios_debug=1` to any GHL URL or run in the browser DevTools console:
+
+```js
+window.__ADIOS_THEME_CONTROLLER__.diagnose()
+```
+
+This logs the active route context, detected layout, active theme key, `AppUtils` availability, computed sidebar colors, and a 20-part selector match table.
+
+## Deployment (Docker + Traefik)
+
+Configured in [`Dockerfile`](Dockerfile) and [`docker-compose.yml`](docker-compose.yml):
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `3000` | Internal HTTP port for `server/index.mjs` |
+| `DIST_DIR` | `/app/dist` | Built Vite SPA directory |
+| `SCRIPTS_DIR` | `/data/scripts` | Persisted hosted `.js`, `.css`, and `.meta.json` files (bind-mounted `./scripts:/data/scripts`) |
+| `PUBLIC_BASE_URL` | `https://themes.ad-ios.com` | Public origin embedded in generated loader URLs |
+| `TRAEFIK_BASIC_AUTH_USERS` | *(from `.env`)* | Bcrypt credentials for Traefik Basic Auth (see [`.env.example`](.env.example)) |
+
+Traefik routes `/scripts/*` publicly (priority 200, no Basic Auth) so GHL sub-accounts can load theme assets cross-origin, while the builder UI and `/api/scripts` remain behind Basic Auth. Health check: `GET /healthz`.
+
+## Documentation
+
+| Document | Purpose |
+| --- | --- |
+| [`SUMMARY.md`](SUMMARY.md) | Executive project & ground-truth snapshot |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Compiler pipeline, runtime controller, hosting server, selector strategy, and preview gap |
+| [`docs/ROADMAP.md`](docs/ROADMAP.md) | Prioritized engineering backlog (Known Issues #1–#7) and verification gates |
+| [`diagnostics/SUMMARY.md`](diagnostics/SUMMARY.md) | Live GHL 174-selector audit table (CLEAN + THEMED across 6 routes) |
+| [`AGENTS.md`](AGENTS.md) | Engineering rules, GHL constraints, and verification checklist |

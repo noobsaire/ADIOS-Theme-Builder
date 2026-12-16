@@ -1,0 +1,527 @@
+{
+  "account": "themed",
+  "route": "settings/profile",
+  "capturedAt": "2026-12-16T20:58:32.538Z",
+  "viewport": {
+    "width": 1920,
+    "height": 889
+  },
+  "waitResult": {
+    "loaded": true,
+    "timedOut": false,
+    "elapsedMs": 1653,
+    "sidebarLinkCount": 27,
+    "modernSidebarLinkCount": 0,
+    "mutationCount": 0,
+    "lastMutationMsAgo": 1653,
+    "finalPath": "/v2/location/LOC_PLACEHOLDER/dashboard",
+    "redirectedToLogin": false
+  },
+  "layout": {
+    "inferredShellLayout": "classic",
+    "htmlAttributes": {
+      "data-ag-theme": "ad-ios-nebula-3",
+      "data-ag-scope": "location",
+      "data-ag-layout": "modern",
+      "data-ag-topbar": "false",
+      "hasGhlLocationIdAttr": true
+    },
+    "controllerDetectLayoutSelectors": {
+      "[data-testid=\"sidebar\"]": 0,
+      ".v2-sidebar": 0,
+      "aside.hl-v2-nav": 0,
+      ".pmd-app": 0,
+      ".app-shell": 1,
+      ".hr-wrapper-container": 4
+    },
+    "layoutSignals": {
+      "#sidebar-v2": 1,
+      ".sidebar-v2-location": 1,
+      ".sidebar-v2-agency": 0,
+      ".hl_header": 1,
+      "#header-v2": 0,
+      ".hl_wrapper": 0,
+      ".n-card": 0,
+      ".hr-card": 13,
+      ".n-button": 0,
+      ".hr-button": 27,
+      ".pmd-app__side-dock-main-surface": 1
+    }
+  },
+  "diagnose": [
+    {
+      "part": "sidebar",
+      "matchedCount": 5,
+      "matchedSelector": "#sidebar-v2"
+    },
+    {
+      "part": "sidebarNavList",
+      "matchedCount": 3,
+      "matchedSelector": "#sidebar-v2 .hl_nav-header nav"
+    },
+    {
+      "part": "sidebarControls",
+      "matchedCount": 3,
+      "matchedSelector": "#sidebar-v2 #location-switcher-sidbar-v2"
+    },
+    {
+      "part": "navItem",
+      "matchedCount": 2,
+      "matchedSelector": "#sidebar-v2 .hl_nav-header nav a"
+    },
+    {
+      "part": "navItemActive",
+      "matchedCount": 2,
+      "matchedSelector": "#sidebar-v2 .hl_nav-header nav a.active"
+    },
+    {
+      "part": "navItemText",
+      "matchedCount": 4,
+      "matchedSelector": "#sidebar-v2 nav a .nav-title"
+    },
+    {
+      "part": "navIcon",
+      "matchedCount": 2,
+      "matchedSelector": "#sidebar-v2 nav a i"
+    },
+    {
+      "part": "topHeader",
+      "matchedCount": 2,
+      "matchedSelector": ".hl_header"
+    },
+    {
+      "part": "headerActions",
+      "matchedCount": 2,
+      "matchedSelector": ".hl_header--controls"
+    },
+    {
+      "part": "dashboardMain",
+      "matchedCount": 5,
+      "matchedSelector": "#dashboard-wrapper"
+    },
+    {
+      "part": "cardSurface",
+      "matchedCount": 4,
+      "matchedSelector": ".grid-stack-item-content"
+    },
+    {
+      "part": "opportunitiesBoard",
+      "matchedCount": 0,
+      "matchedSelector": "(none)"
+    },
+    {
+      "part": "opportunityStageHeader",
+      "matchedCount": 0,
+      "matchedSelector": "(none)"
+    },
+    {
+      "part": "opportunityCard",
+      "matchedCount": 0,
+      "matchedSelector": "(none)"
+    },
+    {
+      "part": "conversationsOutbound",
+      "matchedCount": 0,
+      "matchedSelector": "(none)"
+    },
+    {
+      "part": "primaryButton",
+      "matchedCount": 1,
+      "matchedSelector": ".hr-button--primary"
+    },
+    {
+      "part": "loginRoot",
+      "matchedCount": 0,
+      "matchedSelector": "(none)"
+    },
+    {
+      "part": "loginCard",
+      "matchedCount": 0,
+      "matchedSelector": "(none)"
+    },
+    {
+      "part": "loginFooter",
+      "matchedCount": 0,
+      "matchedSelector": "(none)"
+    },
+    {
+      "part": "piiTargets",
+      "matchedCount": 1,
+      "matchedSelector": "#location-switcher-sidbar-v2 .hl_switcher-loc-name"
+    }
+  ],
+  "diagnoseError": null,
+  "selectorAudit": {
+    "sidebar": {
+      "#sidebar-v2": 1,
+      ".sidebar-v2-location #sidebar-v2": 1,
+      ".sidebar-v2-agency #sidebar-v2": 0,
+      "#sidebar-v2 .default-bg-color": 0,
+      "#sidebar-v2.default-bg-color": 1,
+      ".sidebar-v2-location #sidebar-v2 .default-bg-color": 0,
+      ".sidebar-v2-agency #sidebar-v2 .default-bg-color": 0,
+      "#sidebar-v2 .hl_nav-header": 1,
+      "#sidebar-v2 .hl_nav-header-without-footer": 0,
+      "#sidebar-v2 .hl_nav-settings": 1,
+      "[data-testid=\"sidebar\"]": 0,
+      ".v2-sidebar": 0,
+      "aside.hl-v2-nav": 0,
+      ".hl_nav-sidebar-modern": 0,
+      ".left-sidebar": 0
+    },
+    "sidebarNavList": {
+      "#sidebar-v2 .hl_nav-header nav": 1,
+      "#sidebar-v2 .hl_nav-header-without-footer nav": 0,
+      "#sidebar-v2 .hl_nav-settings nav": 1,
+      ".hl_nav-header nav": 1,
+      "[data-testid=\"sidebar\"] nav": 0,
+      ".v2-sidebar-nav": 0,
+      ".hl-v2-nav-list": 0
+    },
+    "sidebarControls": {
+      "#sidebar-v2 #location-switcher-sidbar-v2": 1,
+      "#sidebar-v2 .hl_switcher-container": 0,
+      "#sidebar-v2 #globalSearchOpener": 1,
+      "#sidebar-v2 #quickActions": 1,
+      "[data-testid=\"sidebar\"] [data-testid=\"location-switcher\"]": 0,
+      "[data-testid=\"sidebar\"] [data-testid=\"global-search\"]": 0
+    },
+    "navItem": {
+      "#sidebar-v2 .hl_nav-header nav a": 26,
+      "#sidebar-v2 .hl_nav-header-without-footer nav a": 0,
+      "#sidebar-v2 .hl_nav-settings nav a": 1,
+      "#sidebar-v2 a.nav-link": 0,
+      "#sidebar-v2 .hl_nav-item a": 0,
+      "#sidebar-v2 .menu-item": 0,
+      "[data-testid=\"sidebar\"] a": 0,
+      ".v2-sidebar-item": 0,
+      ".hl-v2-nav-item": 0
+    },
+    "navItemActive": {
+      "#sidebar-v2 .hl_nav-header nav a.active": 1,
+      "#sidebar-v2 .hl_nav-header-without-footer nav a.active": 0,
+      "#sidebar-v2 .hl_nav-settings nav a.active": 0,
+      "#sidebar-v2 nav a.router-link-active": 0,
+      "#sidebar-v2 nav a.router-link-exact-active": 0,
+      "#sidebar-v2 .hl_nav-item--active a": 0,
+      "#sidebar-v2 a.active": 1,
+      "[data-testid=\"sidebar\"] a[aria-current=\"page\"]": 0,
+      ".v2-sidebar-item.is-active": 0,
+      ".hl-v2-nav-item.active": 0
+    },
+    "navItemText": {
+      "#sidebar-v2 nav a .nav-title": 27,
+      "#sidebar-v2 .hl_nav-header nav a span:not([class*=\"badge\"]):not([class*=\"beta\"]):not([class*=\"tag\"]):not([class*=\"bg-\"])": 35,
+      "#sidebar-v2 .hl_nav-header-without-footer nav a span:not([class*=\"badge\"]):not([class*=\"beta\"]):not([class*=\"tag\"]):not([class*=\"bg-\"])": 0,
+      "#sidebar-v2 .hl_nav-settings nav a span:not([class*=\"badge\"]):not([class*=\"beta\"]):not([class*=\"tag\"]):not([class*=\"bg-\"])": 1,
+      "#sidebar-v2 .nav-title": 27,
+      "[data-testid=\"sidebar\"] nav a span:not([class*=\"badge\"]):not([class*=\"beta\"])": 0,
+      ".v2-sidebar-item span": 0,
+      ".hl-v2-nav-item span": 0
+    },
+    "navIcon": {
+      "#sidebar-v2 nav a svg": 0,
+      "#sidebar-v2 nav a i": 8,
+      "#sidebar-v2 nav a img": 18,
+      "#sidebar-v2 nav a .nav-icon": 0,
+      "#sidebar-v2 nav a .sidebar-image-icon": 0,
+      "[data-testid=\"sidebar\"] .nav-icon": 0,
+      ".v2-sidebar-item svg": 0,
+      ".hl-v2-nav-icon": 0
+    },
+    "topHeader": {
+      ".hl_header": 1,
+      "header.hl_header": 1,
+      "#header-v2": 0,
+      "[data-testid=\"top-header\"]": 0,
+      ".v2-header": 0,
+      "header.hl-v2-header": 0
+    },
+    "headerActions": {
+      ".hl_header--controls": 2,
+      ".hl_header .hl_header--picker": 1,
+      ".hl_header-right": 0,
+      "[data-testid=\"header-actions\"]": 0,
+      ".v2-header-actions": 0,
+      ".hl-v2-header-controls": 0
+    },
+    "dashboardMain": {
+      ".sidebar-v2-location > .hl_wrapper": 0,
+      ".sidebar-v2-agency > .hl_wrapper": 0,
+      ".hl_wrapper": 0,
+      "#dashboard-wrapper": 1,
+      ".dashboard-container": 0,
+      "section.hl_wrapper--inner": 0,
+      "[data-testid=\"main-content\"]": 0,
+      ".v2-main-canvas": 0,
+      "main.hl-v2-main": 0,
+      "#location-dashboard": 1,
+      ".location-dashboard-wrapper": 1,
+      ".hr-wrapper-container": 4,
+      ".pmd-app__side-dock-main-surface": 1
+    },
+    "cardSurface": {
+      ".hl-card": 0,
+      ".hl_dashboard--card": 0,
+      ".card.hl_card": 0,
+      ".grid-stack-item-content": 13,
+      "[data-testid=\"dashboard-card\"]": 0,
+      ".v2-card": 0,
+      ".n-card": 0,
+      ".hl-v2-widget": 0,
+      ".hr-card": 13,
+      ".chart-container.hr-card": 3,
+      ".custom-chart-container.hr-card": 10
+    },
+    "opportunitiesBoard": {
+      ".hl_opportunities": 0,
+      "#opportunities-board": 0,
+      ".opportunities-scroll": 0,
+      "[data-testid=\"opportunities-board\"]": 0,
+      ".v2-opportunities-board": 0,
+      ".hl-v2-kanban": 0,
+      ".crm-opportunities-board": 0,
+      ".stage-scrollable-container": 0,
+      "#OpportunitiesList": 0
+    },
+    "opportunityStageHeader": {
+      ".hl_opportunities .stage-header": 0,
+      ".opportunities-column-header": 0,
+      ".card-header.stage-title": 0,
+      "[data-testid=\"stage-header\"]": 0,
+      ".v2-stage-header": 0,
+      ".hl-v2-kanban-header": 0,
+      ".crm-opportunities-stage-header": 0,
+      ".opportunitiesCard.stageHeaderBg": 0
+    },
+    "opportunityCard": {
+      ".hl_opportunities .opportunitiesCard": 0,
+      ".hl_opportunity-card": 0,
+      ".opportunity-card": 0,
+      "[data-testid=\"opportunity-card\"]": 0,
+      ".v2-opportunity-card": 0,
+      ".hl-v2-deal-card": 0,
+      ".crm-opportunities-card": 0,
+      ".crm-opportunities-card-wrapper .ui-card": 0
+    },
+    "conversationsOutbound": {
+      ".message-bubble.outbound": 0,
+      ".messages-single.--outbound": 0,
+      ".hl_conversations--message-outbound": 0,
+      "[data-testid=\"message-outbound\"]": 0,
+      ".v2-msg-outbound": 0,
+      ".hl-v2-bubble-out": 0
+    },
+    "primaryButton": {
+      ".btn.btn-primary:not(.btn-circle)": 0,
+      ".hl-btn-primary": 0,
+      "button.btn-success": 0,
+      ".n-button--primary-type": 0,
+      ".hr-button--primary-type": 0,
+      ".hr-button--primary": 1,
+      "[data-testid=\"primary-btn\"]": 0,
+      ".hl-v2-btn-primary": 0
+    },
+    "loginRoot": {
+      ".hl_login": 0,
+      "#app .hl_login--body": 0,
+      "section.hl_login": 0,
+      "[data-testid=\"login-page\"]": 0,
+      ".v2-login-root": 0,
+      ".hl-v2-auth-shell": 0
+    },
+    "loginCard": {
+      ".hl_login--body .card": 0,
+      ".hl_login .login-card-heading": 0,
+      ".hl_login-card": 0,
+      "[data-testid=\"login-card\"]": 0,
+      ".v2-login-card": 0,
+      ".hl-v2-auth-card": 0
+    },
+    "loginFooter": {
+      ".hl_login--footer": 0,
+      ".login-footer-links": 0,
+      ".foot-note": 0,
+      "[data-testid=\"login-footer\"]": 0,
+      ".v2-login-footer": 0,
+      ".hl-v2-auth-footer": 0
+    },
+    "piiTargets": {
+      ".contact-name": 0,
+      ".contact-email": 0,
+      ".contact-phone": 0,
+      ".opportunitiesCard .card-title": 0,
+      ".monetary-value": 0,
+      ".hl_conversations--contact-name": 0,
+      "[data-testid=\"contact-name\"]": 0,
+      "[data-testid=\"contact-email\"]": 0,
+      "[data-testid=\"contact-phone\"]": 0,
+      "[data-testid=\"deal-value\"]": 0,
+      ".v2-pii-field": 0,
+      "a[data-tour=\"opp-card-name\"]": 0,
+      ".crm-opportunities-card-fields td": 0,
+      ".crm-opportunities-stage-value": 0,
+      ".custom-inline-email input": 0,
+      ".custom-inline-phone input": 0,
+      ".panel-resize-slot--contact-details input": 0,
+      "#location-switcher-sidbar-v2 .hl_switcher-loc-name": 1
+    }
+  },
+  "invalidSelectors": [],
+  "structure": {
+    "containers": {
+      "sidebar": {
+        "matchedSelector": "#sidebar-v2",
+        "tagName": "aside",
+        "id": "sidebar-v2",
+        "className": "relative default-bg-color transition-width transition-slowest ease w-56",
+        "parentTag": "div",
+        "parentClass": "flex v2-open sidebar-v2-location LOC_PLACEHOLDER flex v2-open sidebar-v2-location",
+        "childCount": 5
+      },
+      "header": {
+        "matchedSelector": ".hl_header",
+        "tagName": "header",
+        "id": "",
+        "className": "hl_header",
+        "parentTag": "div",
+        "parentClass": "",
+        "childCount": 1
+      },
+      "mainContent": {
+        "matchedSelector": ".sidebar-v2-location > section.w-full",
+        "tagName": "section",
+        "id": "",
+        "className": "w-full",
+        "parentTag": "div",
+        "parentClass": "flex v2-open sidebar-v2-location LOC_PLACEHOLDER flex v2-open sidebar-v2-location",
+        "childCount": 1
+      }
+    },
+    "sidebarLinks": [
+      {
+        "id": "sb_dashboard",
+        "className": "w-full group px-3 flex items-center justify-start lg:justify-start xl:justify-start text-sm font-medium rounded-md cursor-pointer font-medium opacity-70 hover:opacity-100 py-2 md:py-2 active exact-active",
+        "parentTag": "nav",
+        "parentClass": "flex-1 w-full",
+        "outerHTML": "<a id=\"sb_dashboard\" href=\"\" class=\"w-full group px-3 flex items-center justify-start lg:justify-start xl:justify-start text-sm font-medium rounded-md cursor-pointer font-medium opacity-70 hover:opacity-100 py-2 md:py-2 active exact-active\" style=\"order: 0;\"><img src=\"\" class=\"md:mr-0 h-5 w-5 max-w-none mr-2 lg:mr-2 xl:mr-2\" alt=\"\"><!----><span cla"
+      },
+      {
+        "id": "sb_ask-ai",
+        "className": "w-full group px-3 flex items-center justify-start lg:justify-start xl:justify-start text-sm font-medium rounded-md cursor-pointer font-medium opacity-70 hover:opacity-100 py-2 md:py-2",
+        "parentTag": "nav",
+        "parentClass": "flex-1 w-full",
+        "outerHTML": "<a id=\"sb_ask-ai\" href=\"\" class=\"w-full group px-3 flex items-center justify-start lg:justify-start xl:justify-start text-sm font-medium rounded-md cursor-pointer font-medium opacity-70 hover:opacity-100 py-2 md:py-2\" style=\"order: -1;\"><!----><span data-v-ebf679e2=\"\" class=\"ask-ai-sparkle-icon mr-2\" role=\"img\" aria-label=\"Ask AI\" style=\"--196a1a4c"
+      },
+      {
+        "id": "sb_launchpad",
+        "className": "w-full group px-3 flex items-center justify-start lg:justify-start xl:justify-start text-sm font-medium rounded-md cursor-pointer font-medium opacity-70 hover:opacity-100 py-2 md:py-2",
+        "parentTag": "nav",
+        "parentClass": "flex-1 w-full",
+        "outerHTML": "<a id=\"sb_launchpad\" href=\"\" class=\"w-full group px-3 flex items-center justify-start lg:justify-start xl:justify-start text-sm font-medium rounded-md cursor-pointer font-medium opacity-70 hover:opacity-100 py-2 md:py-2\" style=\"order: 1;\"><img src=\"\" class=\"md:mr-0 h-5 w-5 max-w-none mr-2 lg:mr-2 xl:mr-2\" alt=\"\"><!----><span class=\"hl_text-overflow"
+      },
+      {
+        "id": "sb_conversations",
+        "className": "w-full group px-3 flex items-center justify-start lg:justify-start xl:justify-start text-sm font-medium rounded-md cursor-pointer font-medium opacity-70 hover:opacity-100 py-2 md:py-2",
+        "parentTag": "nav",
+        "parentClass": "flex-1 w-full",
+        "outerHTML": "<a id=\"sb_conversations\" href=\"\" class=\"w-full group px-3 flex items-center justify-start lg:justify-start xl:justify-start text-sm font-medium rounded-md cursor-pointer font-medium opacity-70 hover:opacity-100 py-2 md:py-2\" style=\"order: 2;\"><img src=\"\" class=\"md:mr-0 h-5 w-5 max-w-none mr-2 lg:mr-2 xl:mr-2\" alt=\"\"><!----><span class=\"hl_text-over"
+      },
+      {
+        "id": "sb_calendars",
+        "className": "w-full group px-3 flex items-center justify-start lg:justify-start xl:justify-start text-sm font-medium rounded-md cursor-pointer font-medium opacity-70 hover:opacity-100 py-2 md:py-2",
+        "parentTag": "nav",
+        "parentClass": "flex-1 w-full",
+        "outerHTML": "<a id=\"sb_calendars\" href=\"\" class=\"w-full group px-3 flex items-center justify-start lg:justify-start xl:justify-start text-sm font-medium rounded-md cursor-pointer font-medium opacity-70 hover:opacity-100 py-2 md:py-2\" style=\"order: 3;\"><img src=\"\" class=\"md:mr-0 h-5 w-5 max-w-none mr-2 lg:mr-2 xl:mr-2\" alt=\"\"><!----><span class=\"hl_text-overflow"
+      },
+      {
+        "id": "sb_contacts",
+        "className": "w-full group px-3 flex items-center justify-start lg:justify-start xl:justify-start text-sm font-medium rounded-md cursor-pointer font-medium opacity-70 hover:opacity-100 py-2 md:py-2",
+        "parentTag": "nav",
+        "parentClass": "flex-1 w-full",
+        "outerHTML": "<a id=\"sb_contacts\" href=\"\" class=\"w-full group px-3 flex items-center justify-start lg:justify-start xl:justify-start text-sm font-medium rounded-md cursor-pointer font-medium opacity-70 hover:opacity-100 py-2 md:py-2\" style=\"order: 4;\"><img src=\"\" class=\"md:mr-0 h-5 w-5 max-w-none mr-2 lg:mr-2 xl:mr-2\" alt=\"\"><!----><span class=\"hl_text-overflow "
+      }
+    ],
+    "cardLikeElements": [
+      {
+        "tagName": "div",
+        "id": "",
+        "className": "grid-stack-item-content",
+        "parentTag": "div",
+        "parentClass": "grid-stack-item ui-draggable-disabled ui-resizable-disabled",
+        "dataAttrs": {},
+        "ariaAttrs": {}
+      },
+      {
+        "tagName": "div",
+        "id": "",
+        "className": "w-full h-full dashboard-widget-type-custom dashboard-widget-module-custom",
+        "parentTag": "div",
+        "parentClass": "group h-full crm-opportunities-status",
+        "dataAttrs": {
+          "data-v-b296a92d": ""
+        },
+        "ariaAttrs": {}
+      },
+      {
+        "tagName": "div",
+        "id": "reporting-opportunity_status-${config._id}",
+        "className": "w-full h-full flex flex-col chart-container hr-card",
+        "parentTag": "div",
+        "parentClass": "w-full h-full dashboard-widget-type-custom dashboard-widget-module-custom",
+        "dataAttrs": {
+          "data-v-c9a7656e": ""
+        },
+        "ariaAttrs": {}
+      },
+      {
+        "tagName": "div",
+        "id": "",
+        "className": "hr-card-header",
+        "parentTag": "div",
+        "parentClass": "w-full h-full flex flex-col chart-container hr-card",
+        "dataAttrs": {
+          "data-v-c9a7656e": ""
+        },
+        "ariaAttrs": {}
+      }
+    ],
+    "buttonClassLists": [
+      {
+        "tagName": "button",
+        "id": "location_dashboard-btn-dashboard_switcher",
+        "className": "hr-button hr-button--default-type hr-button--medium-type hr-button--secondary hr-button--sm rounded-lg rounded-r-none max-w-[320px] overflow-hidden rounded-lg rounded-r-none max-w-[320px] overflow-hidden",
+        "type": "button",
+        "role": null
+      },
+      {
+        "tagName": "button",
+        "id": "location_dashboard-btn-new_dashboard",
+        "className": "hr-button hr-button--default-type hr-button--medium-type hr-button--secondary hr-button--sm rounded-lg rounded-l-none -ml-px shrink-0 rounded-lg rounded-l-none -ml-px shrink-0",
+        "type": "button",
+        "role": null
+      },
+      {
+        "tagName": "button",
+        "id": "location_dashboard-btn-refresh_dashboard",
+        "className": "hr-button hr-button--default-type hr-button--medium-type hr-button--secondary hr-button--sm rounded-lg rounded-lg",
+        "type": "button",
+        "role": null
+      },
+      {
+        "tagName": "button",
+        "id": "location_dashboard_sticky_note-btn-add_note",
+        "className": "hr-button hr-button--default-type hr-button--medium-type hr-button--secondary hr-button--md !box-border !m-0 !inline-flex !h-[36px] !w-[36px] !min-w-[36px] !max-w-[36px] !shrink-0 !items-center !justify-center !rounded-none !border-0 !bg-white !p-0 !shadow-none !text-[#475467] hover:!bg-gray-50 disabled:!cursor-not-allowed disabled:!opacity-50 disabled:hover:!bg-white [&_svg]:!h-5 [&_svg]:!w-5 [&_svg]:!shrink-0 [&_svg]:!text-[#475467] disabled:[&_img]:!opacity-50 !box-border !m-0 !inline-flex !h-[36px] !w-[36px] !min-w-[36px] !max-w-[36px] !shrink-0 !items-center !justify-center !rounded-none !border-0 !bg-white !p-0 !shadow-none !text-[#475467] hover:!bg-gray-50 disabled:!cursor-not-allowed disabled:!opacity-50 disabled:hover:!bg-white [&_svg]:!h-5 [&_svg]:!w-5 [&_svg]:!shrink-0 [&_svg]:!text-[#475467] disabled:[&_img]:!opacity-50",
+        "type": "button",
+        "role": null
+      },
+      {
+        "tagName": "button",
+        "id": "reporting_common_datepicker-btn-trigger",
+        "className": "hr-button hr-button--default-type hr-button--medium-type hr-button--secondary hr-button--sm",
+        "type": "button",
+        "role": null
+      }
+    ]
+  }
+}
