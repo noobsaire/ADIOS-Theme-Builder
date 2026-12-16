@@ -118,18 +118,18 @@ export function ColorsSection() {
           ].map(({ label, check }) => (
             <div
               key={label}
-              className={`flex items-center justify-between rounded-lg px-2 py-1 text-[10.5px] font-medium border ${
+              className={`flex flex-col items-center justify-center rounded-lg px-2 py-1.5 text-center border ${
                 check.passAA
                   ? 'bg-emerald-50/80 border-emerald-200/80 text-emerald-800'
                   : 'bg-amber-50/80 border-amber-200/80 text-amber-800'
               }`}
             >
-              <span>{label}</span>
-              <span className="inline-flex items-center gap-0.5 font-mono">
+              <span className="text-[10px] font-semibold leading-tight opacity-85">{label}</span>
+              <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold mt-0.5">
                 {check.passAA ? (
-                  <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                  <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-600" />
                 ) : (
-                  <AlertTriangle className="h-3 w-3 text-amber-600" />
+                  <AlertTriangle className="h-3 w-3 shrink-0 text-amber-600" />
                 )}
                 {check.ratio}:1
               </span>

@@ -84,7 +84,7 @@ export function ModalDialog({
             <h1 id={titleId} className="text-[16px] font-semibold text-slate-900 truncate">
               {title}
             </h1>
-            {subtitle && <p className="text-[12px] text-slate-500 mt-0.5 truncate">{subtitle}</p>}
+            {subtitle && <p className="text-[12px] text-slate-500 mt-0.5 leading-snug">{subtitle}</p>}
           </div>
           <div className="flex items-center gap-2 shrink-0">
             {headerRight}
