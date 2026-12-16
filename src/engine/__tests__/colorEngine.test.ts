@@ -58,7 +58,7 @@ describe('colorEngine', () => {
 
   it('mixes cool slate with white in OKLAB without magenta/pink hue drift', () => {
     const mixed = mixHexOklab('#64748B', '#FFFFFF', 0.5);
-    const { r, g, b } = hexToRgb(mixed);
+    const { r, b } = hexToRgb(mixed);
     // Cool slate mixed with white must stay cool/neutral (r <= g <= b, never reddish r > b)
     expect(r).toBeLessThanOrEqual(b);
     expect(r).toBeGreaterThan(130);
