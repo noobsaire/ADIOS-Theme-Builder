@@ -54,7 +54,6 @@ export const GHL_SELECTORS: Record<GhlPartKey, GhlSelectorEntry> = {
       '#sidebar-v2 .hl_nav-header nav',
       '#sidebar-v2 .hl_nav-header-without-footer nav',
       '#sidebar-v2 .hl_nav-settings nav',
-      '#sidebar-v2 .lead-connector',
       '.hl_nav-header nav',
     ],
     modern: ['[data-testid="sidebar"] nav', '.v2-sidebar-nav', '.hl-v2-nav-list'],

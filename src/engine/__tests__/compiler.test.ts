@@ -305,8 +305,11 @@ describe('GHL v2 layout fixes and AppUtils SPA integration', () => {
     expect(out.css).toContain('background-color: transparent !important');
     expect(out.css).toContain('scrollbar-width: thin');
     expect(out.css).toContain('linear-gradient(145deg,');
-    expect(out.css).toContain('#sidebar-v2 a#sb_dashboard img');
+    expect(out.css).toContain('#sidebar-v2 a#sb_dashboard:has(> img)::before');
+    expect(out.css).toContain('background: transparent !important');
+    expect(out.css).toContain('filter: brightness(0) invert(1) !important');
     expect(out.css).not.toMatch(/#sidebar-v2\s+img\b/);
+    expect(GHL_SELECTORS.sidebarNavList.classic).not.toContain('#sidebar-v2 .lead-connector');
   });
 
   it('emits solid tiles icon styling when iconStyle is tiles and fixes sidebar ordering & welcome banner parity in JS', () => {
@@ -318,7 +321,7 @@ describe('GHL v2 layout fixes and AppUtils SPA integration', () => {
     const hosted = compileHostedScript([cfg], { slug: 'tiles-and-banner-test', compact: true });
 
     expect(out.css).toContain('background: var(--ag-primary) !important');
-    expect(out.css).toContain('#sidebar-v2 a#sb_dashboard img');
+    expect(out.css).toContain('#sidebar-v2 a#sb_dashboard:has(> img)::before');
     expect(out.css).not.toContain('linear-gradient(145deg, var(--ag-primary)');
 
     expect(out.js).toContain('.pmd-app, .app-shell, .hr-wrapper-container');
@@ -329,9 +332,53 @@ describe('GHL v2 layout fixes and AppUtils SPA integration', () => {
     expect(out.js).toContain('opportunities/list');
     expect(out.js).toContain('sanitizeBannerPhotoUrl');
     expect(out.js).toContain('margin:12px 16px 14px;');
+    expect(out.js).toContain("document.getElementById('app') || document.body");
+    expect(out.js).toContain('adios_active_theme_');
 
     expect(() => new Function(out.js)).not.toThrow();
     expect(() => new Function(compact.js)).not.toThrow();
     expect(() => new Function(hosted.hostedJs)).not.toThrow();
+  });
+
+  it('produces standalone @import-free hostedCss, 0ms localStorage cache loader, and fast CSS/preload snippets', () => {
+    const cfg = createDefaultThemeConfig();
+    cfg.id = 'fast-load-test';
+    const res = compileHostedScript([cfg], { slug: 'fast-load-test', compact: true });
+
+    expect(res.cssFilename).toBe('fast-load-test.css');
+    expect(res.hostedCss.length).toBeGreaterThan(200);
+    expect(res.hostedCss).not.toContain('@import');
+    expect(res.hostedJs).toContain('adios_theme_cache_fast-load-test');
+    expect(res.hostedJs).toContain('fonts.googleapis.com');
+    expect(res.hostedJs).toContain('preconnect');
+    expect(() => new Function(res.hostedJs)).not.toThrow();
+
+    const ghlJs = buildLoaderSnippet({
+      origin: 'https://themes.ad-ios.com',
+      slug: 'fast-load-test',
+      style: 'ghl-js',
+    });
+    expect(ghlJs).toContain('adios_theme_cache_fast-load-test');
+    expect(ghlJs).toContain('adios_active_theme_');
+    expect(ghlJs).toContain('preconnect');
+    expect(() => new Function(ghlJs)).not.toThrow();
+
+    const cssImport = buildLoaderSnippet({
+      origin: 'https://themes.ad-ios.com',
+      slug: 'fast-load-test',
+      style: 'css-import',
+      version: 1700000000,
+    });
+    expect(cssImport).toContain('@import url("https://themes.ad-ios.com/scripts/fast-load-test.css?v=1700000000");');
+
+    const fastHead = buildLoaderSnippet({
+      origin: 'https://themes.ad-ios.com',
+      slug: 'fast-load-test',
+      style: 'fast-head',
+      version: 1700000000,
+    });
+    expect(fastHead).toContain('rel="preconnect"');
+    expect(fastHead).toContain('rel="preload" href="https://themes.ad-ios.com/scripts/fast-load-test.css?v=1700000000" as="style"');
+    expect(fastHead).toContain('rel="preload" href="https://themes.ad-ios.com/scripts/fast-load-test.js?v=1700000000" as="script"');
   });
 });

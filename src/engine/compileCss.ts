@@ -133,6 +133,7 @@ ${scopeSelectors(root, 'dashboardMain', mode)} {
 
 ${scopeSelectors(root, 'navItem', mode)} {
   color: var(--ag-sidebar-text) !important;
+  opacity: 1 !important;
   border-radius: var(--ag-radius-control) !important;
   transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
 }
@@ -195,7 +196,10 @@ ${scopeSelectors(root, 'navItemActive', mode, ' span:not([class*="badge"]):not([
             const ids = GHL_MENU_ID_MAP[item.id] ?? [];
             if (ids.length === 0) return [];
             const selectors = ids
-              .flatMap((id) => [`${root} #sidebar-v2 a#${id} img`, `${root} #sidebar-v2 a#${id} svg`])
+              .flatMap((id) => [
+                `${root} #sidebar-v2 a#${id}:has(> img)::before`,
+                `${root} #sidebar-v2 a#${id} svg`,
+              ])
               .join(',\n');
             const bgRule = isTiles3d
               ? `background: linear-gradient(145deg, ${item.color}, #0F172A) !important;\n  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 3px 8px ${hexToRgba(item.color, 0.35)} !important;`
@@ -205,8 +209,39 @@ ${scopeSelectors(root, 'navItemActive', mode, ' span:not([class*="badge"]):not([
           .join('\n\n')
       : '';
 
+    const defaultTileBgRule = isTiles3d
+      ? `background: linear-gradient(145deg, var(--ag-primary), #0F172A) !important;\n  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 3px 8px ${hexToRgba(tokens.primary, 0.35)} !important;`
+      : 'background: var(--ag-primary) !important;';
+
     const iconStyleOverrideRules = isTileStyle
-      ? `${root} #sidebar-v2 nav a img,
+      ? `${root} #sidebar-v2 nav a:has(> img) {
+  gap: 0 !important;
+}
+
+${root} #sidebar-v2 nav a:has(> img)::before {
+  content: "" !important;
+  display: block !important;
+  width: calc(var(--ag-icon-size) + 8px) !important;
+  height: calc(var(--ag-icon-size) + 8px) !important;
+  flex: 0 0 calc(var(--ag-icon-size) + 8px) !important;
+  border-radius: 7px !important;
+  ${defaultTileBgRule}
+  transition: transform 150ms ease, box-shadow 150ms ease !important;
+}
+
+${root} #sidebar-v2 nav a:has(> img) > img {
+  width: calc(var(--ag-icon-size) + 8px) !important;
+  height: calc(var(--ag-icon-size) + 8px) !important;
+  padding: 4px !important;
+  box-sizing: border-box !important;
+  margin-left: calc((var(--ag-icon-size) + 8px) * -1) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  position: relative !important;
+  z-index: 1 !important;
+  filter: brightness(0) invert(1) !important;
+}
+
 ${root} #sidebar-v2 nav a svg,
 ${root} [data-testid="sidebar"] nav a svg {
   width: calc(var(--ag-icon-size) + 8px) !important;
@@ -214,20 +249,18 @@ ${root} [data-testid="sidebar"] nav a svg {
   padding: 4px !important;
   border-radius: 7px !important;
   box-sizing: border-box !important;
-  ${
-    isTiles3d
-      ? `background: linear-gradient(145deg, var(--ag-primary), #0F172A) !important;\n  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 3px 8px ${hexToRgba(tokens.primary, 0.35)} !important;`
-      : 'background: var(--ag-primary) !important;'
-  }
+  ${defaultTileBgRule}
 }
 
-${root} #sidebar-v2 nav a img,
-${root} #sidebar-v2 nav a:hover img,
+${root} #sidebar-v2 nav a:has(> img) > img,
+${root} #sidebar-v2 nav a:has(> img):hover > img,
 ${root} #sidebar-v2 nav a .sidebar-image-icon,
 ${root} #sidebar-v2 nav a:hover .sidebar-image-icon,
 ${scopeSelectors(root, 'navItemActive', mode, ' img')},
 ${scopeSelectors(root, 'navItemActive', mode, ' .sidebar-image-icon')} {
   filter: brightness(0) invert(1) !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 
 ${root} #sidebar-v2 nav a svg,

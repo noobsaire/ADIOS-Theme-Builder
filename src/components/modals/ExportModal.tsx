@@ -30,13 +30,17 @@ import { ModalDialog } from '../ui/ModalDialog';
 import { SegmentedControl } from '../ui/SegmentedControl';
 
 type ExportTab = 'hosted' | 'css' | 'js' | 'guide';
-type HostedView = 'ghl-js' | 'html-tag' | 'hosted-source';
+type HostedView = 'ghl-js' | 'css-import' | 'fast-head' | 'html-tag' | 'hosted-source';
 
 interface HostedScriptRecord {
   slug: string;
   filename: string;
   url: string;
   bytes: number;
+  cssFilename?: string;
+  cssUrl?: string;
+  cssBytes?: number;
+  version?: number;
   updatedAt: string;
   themeName: string;
   mode: 'single' | 'bundle';
@@ -84,7 +88,7 @@ export function ExportModal({
 
   const [exportMode, setExportMode] = useState<'single' | 'bundle'>(initialMode);
   const [activeTab, setActiveTab] = useState<ExportTab>(initialTab);
-  const [compact, setCompact] = useState(false);
+  const [compact, setCompact] = useState(true);
   const [selectedIds, setSelectedIds] = useState<string[]>(() =>
     savedThemes.map((t) => t.id)
   );
@@ -103,6 +107,10 @@ export function ExportModal({
     url: string;
     filename: string;
     bytes: number;
+    cssUrl?: string;
+    cssFilename?: string;
+    cssBytes?: number;
+    version?: number;
     updatedAt: string;
   } | null>(null);
   const [vpsOffline, setVpsOffline] = useState(false);
@@ -147,15 +155,24 @@ export function ExportModal({
     return compileHostedScript(themes, { slug: effectiveSlug, compact });
   }, [exportMode, activeBundleThemes, config, effectiveSlug, compact]);
 
+  const activeVersion = useMemo(() => {
+    if (publishResult?.filename === hosted.filename && publishResult.version) {
+      return publishResult.version;
+    }
+    const existing = vpsScripts.find((s) => s.slug === hosted.slug);
+    return existing?.version;
+  }, [publishResult, hosted.filename, hosted.slug, vpsScripts]);
+
   const loaderSnippet = useMemo(
     () =>
       buildLoaderSnippet({
         origin: publicBaseUrl,
         slug: hosted.slug,
         targetSummary: hosted.targetSummary,
-        style: hostedView === 'html-tag' ? 'html-tag' : 'ghl-js',
+        style: hostedView === 'hosted-source' ? 'ghl-js' : hostedView,
+        version: hostedView === 'css-import' || hostedView === 'fast-head' ? activeVersion : undefined,
       }),
-    [publicBaseUrl, hosted.slug, hosted.targetSummary, hostedView]
+    [publicBaseUrl, hosted.slug, hosted.targetSummary, hostedView, activeVersion]
   );
 
   const fetchVpsScripts = useCallback(async () => {
@@ -220,6 +237,7 @@ export function ExportModal({
         body: JSON.stringify({
           slug: hosted.slug,
           code: hosted.hostedJs,
+          css: hosted.hostedCss,
           meta: {
             themeName:
               exportMode === 'bundle'
@@ -249,6 +267,10 @@ export function ExportModal({
         url: data.url,
         filename: data.filename,
         bytes: data.bytes,
+        cssUrl: data.cssUrl,
+        cssFilename: data.cssFilename,
+        cssBytes: data.cssBytes,
+        version: data.version,
         updatedAt: data.updatedAt,
       });
       showToast(`Saved ${data.filename} to VPS`);
@@ -611,18 +633,34 @@ export function ExportModal({
                   <div className="flex items-center gap-2 min-w-0">
                     <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
                     <span className="truncate">
-                      Saved <strong>{publishResult.filename}</strong> ({formatKb(publishResult.bytes)}) to VPS — live at{' '}
+                      Saved <strong>{publishResult.filename}</strong> ({formatKb(publishResult.bytes)})
+                      {publishResult.cssFilename && publishResult.cssBytes
+                        ? ` + ${publishResult.cssFilename} (${formatKb(publishResult.cssBytes)})`
+                        : ''}{' '}
+                      to VPS — live at{' '}
                       <code className="font-mono text-emerald-800">{publishResult.url}</code>
                     </span>
                   </div>
-                  <a
-                    href={publishResult.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline shrink-0"
-                  >
-                    Open File <ExternalLink className="h-3 w-3" />
-                  </a>
+                  <div className="flex items-center gap-3 shrink-0">
+                    {publishResult.cssUrl && (
+                      <a
+                        href={publishResult.cssUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline"
+                      >
+                        Open CSS <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                    <a
+                      href={publishResult.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline"
+                    >
+                      Open JS <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
                 </div>
               )}
 
@@ -655,7 +693,9 @@ export function ExportModal({
                   value={hostedView}
                   onChange={setHostedView}
                   options={[
-                    { value: 'ghl-js', label: 'GHL Custom JS Loader' },
+                    { value: 'ghl-js', label: 'JS Loader (0ms Cache)' },
+                    { value: 'css-import', label: 'Fast CSS @import' },
+                    { value: 'fast-head', label: '<head> Preload' },
                     { value: 'html-tag', label: '<script> Tag' },
                     { value: 'hosted-source', label: `Full ${hosted.filename}` },
                   ]}
@@ -669,9 +709,13 @@ export function ExportModal({
                       hostedOutputText,
                       hostedView === 'hosted-source'
                         ? hosted.filename
-                        : hostedView === 'html-tag'
-                          ? '<script> tag'
-                          : 'GHL Loader JS'
+                        : hostedView === 'css-import'
+                          ? 'CSS @import'
+                          : hostedView === 'fast-head'
+                            ? '<head> Preload tags'
+                            : hostedView === 'html-tag'
+                              ? '<script> tag'
+                              : 'GHL Loader JS'
                     )
                   }
                   className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-1.5 text-[11.5px] font-semibold text-white cursor-pointer"
@@ -685,9 +729,13 @@ export function ExportModal({
                       <Copy className="h-3.5 w-3.5" />
                       {hostedView === 'hosted-source'
                         ? `Copy ${hosted.filename}`
-                        : hostedView === 'html-tag'
-                          ? 'Copy <script> Tag'
-                          : 'Copy GHL Loader JS'}
+                        : hostedView === 'css-import'
+                          ? 'Copy CSS @import'
+                          : hostedView === 'fast-head'
+                            ? 'Copy <head> Tags'
+                            : hostedView === 'html-tag'
+                              ? 'Copy <script> Tag'
+                              : 'Copy GHL Loader JS'}
                     </>
                   )}
                 </button>
@@ -739,6 +787,34 @@ export function ExportModal({
                         </div>
 
                         <div className="flex items-center gap-1.5 shrink-0">
+                          {item.cssUrl && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                copyText(
+                                  `list-css-${item.slug}`,
+                                  buildLoaderSnippet({
+                                    origin: publicBaseUrl,
+                                    slug: item.slug,
+                                    style: 'css-import',
+                                    version: item.version,
+                                  }),
+                                  `${item.slug}.css @import`
+                                )
+                              }
+                              className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 px-2 py-1 text-[11px] font-semibold text-emerald-800 cursor-pointer"
+                            >
+                              {copiedKey === `list-css-${item.slug}` ? (
+                                <>
+                                  <Check className="h-3 w-3 text-emerald-600" /> Copied
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-3 w-3" /> @import
+                                </>
+                              )}
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() =>
@@ -793,12 +869,12 @@ export function ExportModal({
         ) : activeTab === 'guide' ? (
           <div className="space-y-3 text-[12.5px] text-slate-700 leading-relaxed">
             <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 space-y-2">
-              <div className="font-bold text-emerald-950">Option A: Hosted JS (Recommended — 1-Paste Auto-Updates)</div>
+              <div className="font-bold text-emerald-950">Option A: Hosted VPS Split CSS + 0ms Cached JS (Fastest — Zero FOUC)</div>
               <ol className="list-decimal list-inside space-y-1.5 text-emerald-950/90">
-                <li>Open the <strong>Hosted JS (VPS)</strong> tab, choose your script filename and target sub-account, and click <strong>Generate &amp; Save to VPS</strong>.</li>
-                <li>Copy the <strong>GHL Custom JS Loader</strong> snippet.</li>
-                <li>Paste it once into <strong>Agency View → Settings → Company → White Label → Custom JavaScript</strong> and save (no Custom CSS paste needed).</li>
-                <li>Whenever you update the theme later, click <strong>Generate &amp; Save to VPS</strong> with the same filename — GHL picks up the update automatically on refresh.</li>
+                <li>Open the <strong>Hosted JS (VPS)</strong> tab, choose your script filename and target sub-account, and click <strong>Generate &amp; Save to VPS</strong> (publishes minified <code>.js</code> + standalone <code>.css</code>).</li>
+                <li>For <strong>instant 0ms repeat loads</strong> with 1 paste: copy <strong>JS Loader (0ms Cache)</strong> into <strong>Agency View → Settings → Company → White Label → Custom JavaScript</strong>.</li>
+                <li>For <strong>zero first-load flicker (Zero FOUC)</strong>: also copy <strong>Fast CSS @import</strong> and paste it at the very top of <strong>Agency View → Settings → Company → White Label → Custom CSS</strong> so GHL loads your styles render-blocking in <code>&lt;head&gt;</code>.</li>
+                <li>Whenever you update the theme later, click <strong>Generate &amp; Save to VPS</strong> with the same filename — GHL refreshes automatically.</li>
               </ol>
             </div>
 

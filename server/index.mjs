@@ -9,7 +9,8 @@ const SCRIPTS_DIR = path.resolve(process.env.SCRIPTS_DIR || '/data/scripts');
 const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || 'https://themes.ad-ios.com').replace(/\/+$/, '');
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
-const SCRIPT_FILE_RE = /^[a-z0-9][a-z0-9-]{0,63}\.js$/;
+const JS_FILE_RE = /^[a-z0-9][a-z0-9-]{0,63}\.js$/;
+const SCRIPT_FILE_RE = /^[a-z0-9][a-z0-9-]{0,63}\.(?:js|css)$/;
 const MAX_BODY_BYTES = 1024 * 1024; // 1 MB
 const MAX_CODE_BYTES = 750 * 1024;  // 750 KB
 
@@ -99,25 +100,42 @@ async function ensureScriptsDir() {
 async function handleListScripts(_req, res) {
   await ensureScriptsDir();
   const entries = await fs.readdir(SCRIPTS_DIR);
-  const jsFiles = entries.filter((f) => SCRIPT_FILE_RE.test(f));
+  const jsFiles = entries.filter((f) => JS_FILE_RE.test(f));
 
   const scripts = await Promise.all(
     jsFiles.map(async (filename) => {
       const slug = filename.slice(0, -3);
       const filePath = path.join(SCRIPTS_DIR, filename);
+      const cssFilename = `${slug}.css`;
+      const cssPath = path.join(SCRIPTS_DIR, cssFilename);
       const metaPath = path.join(SCRIPTS_DIR, `${slug}.meta.json`);
       const stat = await fs.stat(filePath);
+      let cssBytes = 0;
+      try {
+        const cssStat = await fs.stat(cssPath);
+        if (cssStat.isFile()) cssBytes = cssStat.size;
+      } catch {
+        // Optional CSS sidecar
+      }
       let meta = {};
       try {
         meta = JSON.parse(await fs.readFile(metaPath, 'utf8'));
       } catch {
         // Optional metadata sidecar
       }
+      const version =
+        typeof meta.version === 'number' && Number.isFinite(meta.version)
+          ? meta.version
+          : Math.trunc(stat.mtimeMs);
       return {
         slug,
         filename,
         url: `${PUBLIC_BASE_URL}/scripts/${filename}`,
         bytes: stat.size,
+        cssFilename: cssBytes > 0 ? cssFilename : '',
+        cssUrl: cssBytes > 0 ? `${PUBLIC_BASE_URL}/scripts/${cssFilename}` : '',
+        cssBytes,
+        version,
         updatedAt: meta.updatedAt || stat.mtime.toISOString(),
         themeName: typeof meta.themeName === 'string' ? meta.themeName : slug,
         mode: meta.mode === 'bundle' ? 'bundle' : 'single',
@@ -136,6 +154,7 @@ async function handleSaveScript(req, res) {
   const body = await readJsonBody(req);
   const slug = typeof body.slug === 'string' ? body.slug.trim().toLowerCase() : '';
   const code = typeof body.code === 'string' ? body.code : '';
+  const css = typeof body.css === 'string' ? body.css : '';
   const meta = body.meta && typeof body.meta === 'object' ? body.meta : {};
 
   if (!SLUG_RE.test(slug)) {
@@ -153,18 +172,44 @@ async function handleSaveScript(req, res) {
     });
   }
 
+  const cssBuf = css ? Buffer.from(css, 'utf8') : Buffer.alloc(0);
+  if (cssBuf.length > MAX_CODE_BYTES) {
+    return sendJson(res, 400, {
+      ok: false,
+      error: `CSS payload must not exceed ${Math.round(MAX_CODE_BYTES / 1024)} KB.`,
+    });
+  }
+
   const filename = `${slug}.js`;
   const targetPath = path.join(SCRIPTS_DIR, filename);
   const tmpPath = path.join(SCRIPTS_DIR, `.${filename}.${Date.now()}.tmp`);
   const metaPath = path.join(SCRIPTS_DIR, `${slug}.meta.json`);
-  const updatedAt = new Date().toISOString();
+  const version = Date.now();
+  const updatedAt = new Date(version).toISOString();
 
   await fs.writeFile(tmpPath, codeBuf, { mode: 0o644 });
   await fs.rename(tmpPath, targetPath);
 
+  let cssFilename = '';
+  let cssUrl = '';
+  let cssBytes = 0;
+  if (cssBuf.length > 0) {
+    cssFilename = `${slug}.css`;
+    cssUrl = `${PUBLIC_BASE_URL}/scripts/${cssFilename}`;
+    cssBytes = cssBuf.length;
+    const cssTargetPath = path.join(SCRIPTS_DIR, cssFilename);
+    const cssTmpPath = path.join(SCRIPTS_DIR, `.${cssFilename}.${version}.tmp`);
+    await fs.writeFile(cssTmpPath, cssBuf, { mode: 0o644 });
+    await fs.rename(cssTmpPath, cssTargetPath);
+  }
+
   const metaRecord = {
     slug,
     filename,
+    cssFilename,
+    cssUrl,
+    cssBytes,
+    version,
     themeName: typeof meta.themeName === 'string' ? meta.themeName.slice(0, 120) : slug,
     mode: meta.mode === 'bundle' ? 'bundle' : 'single',
     targetSummary:
@@ -181,6 +226,10 @@ async function handleSaveScript(req, res) {
     filename,
     url: `${PUBLIC_BASE_URL}/scripts/${filename}`,
     bytes: codeBuf.length,
+    cssFilename,
+    cssUrl,
+    cssBytes,
+    version,
     updatedAt,
   });
 }
@@ -190,6 +239,7 @@ async function handleDeleteScript(_req, res, slug) {
     return sendJson(res, 400, { ok: false, error: 'Invalid script slug.' });
   }
   const jsPath = path.join(SCRIPTS_DIR, `${slug}.js`);
+  const cssPath = path.join(SCRIPTS_DIR, `${slug}.css`);
   const metaPath = path.join(SCRIPTS_DIR, `${slug}.meta.json`);
 
   try {
@@ -200,11 +250,12 @@ async function handleDeleteScript(_req, res, slug) {
     }
     throw err;
   }
+  await fs.unlink(cssPath).catch(() => {});
   await fs.unlink(metaPath).catch(() => {});
   return sendJson(res, 200, { ok: true, deleted: slug });
 }
 
-async function handleServePublicScript(req, res, fileParam) {
+async function handleServePublicScript(req, res, fileParam, urlObj) {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
@@ -228,22 +279,30 @@ async function handleServePublicScript(req, res, fileParam) {
   }
 
   const fullPath = path.join(SCRIPTS_DIR, fileParam);
+  const isCss = fileParam.endsWith('.css');
+  const hasVersion = Boolean(urlObj && urlObj.searchParams.get('v'));
   try {
+    const stat = await fs.stat(fullPath);
+    const etag = `W/"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`;
+    const commonHeaders = {
+      'Content-Type': isCss ? 'text/css; charset=utf-8' : 'application/javascript; charset=utf-8',
+      'Access-Control-Allow-Origin': '*',
+      'Cross-Origin-Resource-Policy': 'cross-origin',
+      ETag: etag,
+      'Cache-Control': hasVersion
+        ? 'public, max-age=300, stale-while-revalidate=86400'
+        : 'public, max-age=60, must-revalidate',
+      'X-Content-Type-Options': 'nosniff',
+    };
+
+    if (req.headers['if-none-match'] === etag) {
+      res.writeHead(304, commonHeaders);
+      res.end();
+      return;
+    }
+
     const buf = await fs.readFile(fullPath);
-    await sendBuffer(
-      req,
-      res,
-      200,
-      buf,
-      {
-        'Content-Type': 'application/javascript; charset=utf-8',
-        'Access-Control-Allow-Origin': '*',
-        'Cross-Origin-Resource-Policy': 'cross-origin',
-        'Cache-Control': 'public, max-age=60, must-revalidate',
-        'X-Content-Type-Options': 'nosniff',
-      },
-      true
-    );
+    await sendBuffer(req, res, 200, buf, commonHeaders, true);
   } catch (err) {
     if (err && err.code === 'ENOENT') {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -321,7 +380,7 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname.startsWith('/scripts/')) {
       const fileParam = pathname.slice('/scripts/'.length);
-      await handleServePublicScript(req, res, fileParam);
+      await handleServePublicScript(req, res, fileParam, url);
       return;
     }
 

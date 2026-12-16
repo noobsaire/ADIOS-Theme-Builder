@@ -670,6 +670,10 @@ export function compileBundleJs(
       return false;
     }
 
+    function getCacheScopeKey(ctx) {
+      return ctx.scope === 'location' && ctx.locationId ? 'loc:' + ctx.locationId : ctx.scope;
+    }
+
     function createController() {
       var themes = [];
       var activeKey = '';
@@ -711,12 +715,14 @@ export function compileBundleJs(
         }
 
         var theme = pickActiveTheme(themes, ctx);
+        var cacheScopeKey = 'adios_active_theme_' + getCacheScopeKey(ctx);
 
         if (!theme) {
           html.removeAttribute('data-ag-theme');
           html.removeAttribute('data-ag-scope');
           html.removeAttribute('data-ag-layout');
           html.removeAttribute('data-ag-topbar');
+          try { localStorage.removeItem(cacheScopeKey); } catch (e) {}
           cleanupInjected();
           activeKey = '';
           return;
@@ -731,6 +737,7 @@ export function compileBundleJs(
         html.setAttribute('data-ag-scope', ctx.scope);
         html.setAttribute('data-ag-layout', layout);
         html.setAttribute('data-ag-topbar', theme.layout.navMode === 'topbar' ? 'true' : 'false');
+        try { localStorage.setItem(cacheScopeKey, theme.key); } catch (e) {}
 
         mountPrivacyEye(theme);
         mountWelcomeBanner(theme, ctx);
@@ -814,8 +821,9 @@ export function compileBundleJs(
       });
 
       function attachObserver() {
-        if (document.body) {
-          observer.observe(document.body, { childList: true, subtree: true });
+        var rootEl = document.getElementById('app') || document.body;
+        if (rootEl) {
+          observer.observe(rootEl, { childList: true, subtree: true });
         }
       }
 
