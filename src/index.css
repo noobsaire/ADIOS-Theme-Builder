@@ -1,0 +1,121 @@
+@import "tailwindcss";
+
+:root {
+  --ag-grad-space: ;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+@supports (background: linear-gradient(in oklab, white, black)) {
+  :root {
+    --ag-grad-space: in oklab;
+  }
+}
+
+/* Native modal dialog best practices (Modern Web Guidance) */
+dialog.adios-dialog:modal {
+  overscroll-behavior: contain;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  max-width: min(94vw, 980px);
+  max-height: min(90vh, 860px);
+  overflow: visible;
+}
+
+dialog.adios-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(4px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.adios-dialog {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+    transition:
+      opacity 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      display 180ms allow-discrete,
+      overlay 180ms allow-discrete;
+  }
+
+  dialog.adios-dialog[open] {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  @starting-style {
+    dialog.adios-dialog[open] {
+      opacity: 0;
+      transform: translateY(8px) scale(0.985);
+    }
+  }
+
+  dialog.adios-dialog::backdrop {
+    opacity: 0;
+    transition:
+      opacity 180ms ease-out,
+      display 180ms allow-discrete,
+      overlay 180ms allow-discrete;
+  }
+
+  dialog.adios-dialog[open]::backdrop {
+    opacity: 1;
+  }
+
+  @starting-style {
+    dialog.adios-dialog[open]::backdrop {
+      opacity: 0;
+    }
+  }
+}
+
+/* Smooth accordion grid transition */
+.accordion-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.accordion-body[data-open='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .accordion-body {
+    transition:
+      grid-template-rows 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      opacity 180ms ease-out;
+  }
+}
+
+.accordion-inner {
+  overflow: hidden;
+}
+
+/* Thin refined scrollbars for settings rail */
+.adios-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.adios-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.adios-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.adios-scroll::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+
+.adios-scroll::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
