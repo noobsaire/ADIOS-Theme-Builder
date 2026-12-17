@@ -17,6 +17,8 @@ import {
   FIXTURE_HTML,
   FIXTURE_ROUTES,
   getPlaceholderImgSrc,
+  injectCapturedOpportunityCard,
+  injectCapturedOutboundBubble,
   injectPlaceholderImages,
   mapSidebarLinkIdToRoute,
 } from './fixtures';
@@ -271,6 +273,12 @@ export function IframePortal({
     if (!doc || !win || !mountEl) return;
 
     mountEl.innerHTML = FIXTURE_HTML[previewRoute];
+    if (previewRoute === 'conversations') {
+      injectCapturedOutboundBubble(mountEl);
+    }
+    if (previewRoute === 'opportunities') {
+      injectCapturedOpportunityCard(mountEl);
+    }
     injectPlaceholderImages(mountEl, configRef.current.brand.logoUrl);
     onInspectPartRef.current?.(null);
 

@@ -4,6 +4,8 @@ import conversationsHtml from '../../../fixtures/classic/conversations.html?raw'
 import contactsHtml from '../../../fixtures/classic/contacts.html?raw';
 import opportunitiesHtml from '../../../fixtures/classic/opportunities.html?raw';
 import calendarsHtml from '../../../fixtures/classic/calendars.html?raw';
+import conversationOutboundFragment from '../../../fixtures/classic/fragments/conversation-outbound.html?raw';
+import opportunityCardFragment from '../../../fixtures/classic/fragments/opportunity-card.html?raw';
 
 export type FixtureRoute =
   | 'dashboard'
@@ -123,4 +125,24 @@ export function injectPlaceholderImages(
   });
 
   return updated;
+}
+
+export function injectCapturedOutboundBubble(root: HTMLElement): boolean {
+  const emptyState = root.querySelector('#conversations-central-panel-viewer #conversations-empty-state');
+  if (!emptyState) return false;
+
+  const panel = root.ownerDocument.createElement('div');
+  panel.className =
+    'conversation-panel flex-1 min-h-0 overflow-y-auto flex flex-col w-full gap-4 bg-[#F7F9FD]';
+  panel.innerHTML = `<div class="relative mx-3 mt-3 bg-[#F7F9FD]"><div><div>${conversationOutboundFragment}</div></div></div>`;
+  emptyState.replaceWith(panel);
+  return true;
+}
+
+export function injectCapturedOpportunityCard(root: HTMLElement): boolean {
+  const emptyCards = root.querySelector('.crm-opportunities-stage-cards > div');
+  if (!emptyCards) return false;
+
+  emptyCards.innerHTML = opportunityCardFragment;
+  return true;
 }

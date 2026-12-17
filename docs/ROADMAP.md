@@ -1,13 +1,13 @@
 # Roadmap — AD-IOS Theme Builder
 
-Prioritized engineering backlog aligned with [`AGENTS.md`](../AGENTS.md) Section 8 (Known Issues #1–#7). (Replaces the completed/stale v1 task list in `docs/superpowers/plans/2026-12-16-ad-ios-theme-builder.md`.)
+Prioritized engineering backlog maintained alongside the repository guidance in [`AGENTS.md`](../AGENTS.md). (Replaces the completed/stale v1 task list in `docs/superpowers/plans/2026-12-16-ad-ios-theme-builder.md`.)
 
 ## Status Overview
 
 | Priority | Known Issue | Status | Primary Files |
 | --- | --- | --- | --- |
 | **P1** | #1 Fixture-based production preview | **Done** (production-only CSS + Classic fixture preview + compiled runtime in iframe + Playwright `test:e2e` suite) | `src/components/preview/`, `fixtures/classic/`, `tests/e2e/` |
-| **P2** | #2 Selector cleanup & `diagnose()` health UI | **Phase 2 done** (restructured to `shell`/`surfaces`, pruned dead/New-UI selectors, async `diagnose()`); UI health panel & unverified surface captures pending | `src/engine/ghlSelectors.ts`, `src/components/` |
+| **P2** | #2 Selector cleanup & `diagnose()` health UI | **Panel implemented** (paste/import report workflow); remaining live captures pending | `src/engine/ghlSelectors.ts`, `src/components/preview/` |
 | **P3** | #3 Split shared structural CSS from per-theme tokens | Planned | `src/engine/compileCss.ts` |
 | **P4** | #4 Content-hashed immutable assets & single CSS source | Planned | `src/engine/compileHostedJs.ts`, `server/index.mjs` |
 | **P5** | #5 Narrow `MutationObserver`, PatchManager, Flyouts & lifecycle | **Done** (`PatchManager` restore, `FlyoutManager`, narrowed `#sidebar-v2`/`.hl_header` observer, `destroy()`, source-scoped `register()`) | `src/engine/compileJs.ts`, `src/engine/compileHostedJs.ts` |
@@ -29,9 +29,9 @@ Prioritized engineering backlog aligned with [`AGENTS.md`](../AGENTS.md) Section
 - **Done**:
   - Completed live GHL audit across 12 captures (full selector table in [`diagnostics/SUMMARY.md`](../diagnostics/SUMMARY.md)).
   - Restructured `src/engine/ghlSelectors.ts` into `shell` (Classic `#sidebar-v2`) and `surfaces` (HighRise/NaiveUI embeds), pruned confirmed dead and New-UI-only selectors, narrowed `dashboardMain` to `.pmd-app__side-dock-main-surface` + `#location-dashboard`, cleaned dead `svg`/`.sidebar-image-icon` nav icon rules, added `<i>` tile handling, and updated `diagnose()` to wait/retry up to 10 s for `#sidebar-v2` links.
-- **Next**:
-  1. Capture remaining `UNVERIFIED` surfaces: `/login` screen, an Opportunities board with active deal cards, and an open Conversations thread with outbound bubbles.
-  2. Add a Selector Health Panel in the builder UI that imports/displays `?adios_debug=1` / `diagnose()` output.
+- **Done**: Added a builder Selector Health panel that accepts the JSON array returned by `JSON.stringify(await window.__ADIOS_THEME_CONTROLLER__.diagnose())`, validates its shape, and displays match counts and matched selectors. The cross-origin handoff is user copy/paste from GHL DevTools.
+- **Done**: Verified `.chat-bubble-outbound` against an active thread, added a sanitized message fragment to the Conversations preview, and covered its production styling in Playwright.
+- **Next**: Capture the unauthenticated `/login` screen. `.crm-opportunities-card` is now verified from a populated board; its sanitized fixture and computed-style coverage are in place. The selector health workflow can use the captured opportunity cards as a live comparison.
 
 ### P3 — Shared Structural CSS + Per-Theme Token Blocks (Issue #3)
 - Refactor `compileBundleCss()` in `src/engine/compileCss.ts` so structural rules are emitted once under `html[data-ag-theme]` (using `--ag-*` custom properties and `:is()`), and each theme emits only its scoped token block + feature-flag overrides.
@@ -52,7 +52,7 @@ Prioritized engineering backlog aligned with [`AGENTS.md`](../AGENTS.md) Section
 
 ## Verification Gates & Payload Baseline
 
-Every change touching `src/engine/` or `src/components/preview/` must satisfy [`AGENTS.md`](../AGENTS.md) Section 7:
+Every change touching `src/engine/` or `src/components/preview/` must satisfy the testing guidance in [`AGENTS.md`](../AGENTS.md):
 
 - `npm run typecheck`, `npm test`, and `npm run build` pass.
 - No GHL selectors added outside `src/engine/ghlSelectors.ts`.

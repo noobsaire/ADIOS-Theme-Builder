@@ -12,6 +12,56 @@ async function getPreviewFrame(page: Page): Promise<Frame> {
 }
 
 test.describe('Classic GHL fixture computed styles', () => {
+  test('styles a sanitized live-captured outbound Conversations bubble', async ({ page }) => {
+    await page.goto('/');
+    const frame = await getPreviewFrame(page);
+    await page
+      .locator('[data-tour-section="preview-toolbar"]')
+      .getByRole('button', { name: 'Conversations', exact: true })
+      .click();
+
+    const bubble = frame.locator('.chat-bubble-outbound');
+    await expect(bubble).toHaveCount(1);
+    const styles = await bubble.evaluate((element) => {
+      const computed = getComputedStyle(element);
+      return {
+        backgroundImage: computed.backgroundImage,
+        borderRadius: computed.borderRadius,
+      };
+    });
+    const expectedRadius = await frame.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--ag-radius-card').trim()
+    );
+
+    expect(styles.backgroundImage).not.toBe('none');
+    expect(styles.borderRadius).toBe(expectedRadius);
+  });
+
+  test('styles a sanitized live-captured Opportunities deal card', async ({ page }) => {
+    await page.goto('/');
+    const frame = await getPreviewFrame(page);
+    await page
+      .locator('[data-tour-section="preview-toolbar"]')
+      .getByRole('button', { name: 'Opportunities', exact: true })
+      .click();
+
+    const card = frame.locator('.crm-opportunities-card');
+    await expect(card).toHaveCount(1);
+    const styles = await card.evaluate((element) => {
+      const computed = getComputedStyle(element);
+      return {
+        borderRadius: computed.borderRadius,
+        borderLeftWidth: computed.borderLeftWidth,
+      };
+    });
+    const expectedRadius = await frame.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--ag-radius-card').trim()
+    );
+
+    expect(styles.borderRadius).toBe(expectedRadius);
+    expect(styles.borderLeftWidth).toBe('3px');
+  });
+
   test('applies production CSS tokens to sidebar, nav text, canvas, and cards without leaking onto modals', async ({
     page,
   }) => {

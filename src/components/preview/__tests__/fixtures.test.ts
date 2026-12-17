@@ -77,4 +77,5 @@ describe('Classic GHL preview fixtures and baseline CSS', () => {
     expect(ghlBaselineCss).toContain('.pmd-app__side-dock-main-surface');
     expect(ghlBaselineCss).not.toContain('var(--ag-');
   });
+
 });

@@ -152,8 +152,9 @@ export const GHL_SELECTORS: Record<GhlPartKey, GhlSelectorEntry> = {
     description: 'Individual deal card inside a pipeline column.',
     shell: [],
     surfaces: [
-      // UNVERIFIED — audited sub-accounts had no deal cards rendered
+      // Verified in a populated Classic-shell Opportunities board on 2026-12-18.
       '.crm-opportunities-card',
+      // UNVERIFIED — not observed in captured deal-card markup
       '.crm-opportunities-card-wrapper .ui-card',
       '.hl_opportunities .opportunitiesCard',
       '.hl_opportunity-card',
@@ -165,7 +166,8 @@ export const GHL_SELECTORS: Record<GhlPartKey, GhlSelectorEntry> = {
     description: 'Outgoing SMS/chat bubbles in Conversations.',
     shell: [],
     surfaces: [
-      // UNVERIFIED — no outbound thread opened during audit
+      '.chat-bubble-outbound',
+      // UNVERIFIED — legacy variants not observed in the captured Classic thread
       '.message-bubble.outbound',
       '.messages-single.--outbound',
       '.hl_conversations--message-outbound',

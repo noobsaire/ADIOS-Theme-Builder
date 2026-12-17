@@ -1,5 +1,31 @@
 # GHL Ground Truth Diagnostics Summary
 
+## Additional Clean Location Spot-Check (2026-12-18)
+
+- Read-only check in a signed-in clean location reconfirmed the Classic shell: `#sidebar-v2` and `.hl_header` each matched once.
+- No `__ADIOS_THEME_CONTROLLER__` was installed in this clean location, so the builder panel’s live GHL handoff could not be exercised against `diagnose()` here.
+- On Dashboard, `.pmd-app__side-dock-main-surface` and `#location-dashboard` each matched once; `.grid-stack-item-content` and `.hr-card` each matched 13 times.
+- The Opportunities area showed “Create a New Pipeline to Get Started”; no opportunity board or deal-card candidates matched. No pipeline or sample records were created.
+- The Conversations inbox had no open thread, and the three existing outbound-message candidates matched zero elements. Outbound-bubble selectors remain unverified because there was no message thread to inspect.
+- A direct `/login` visit while authenticated rendered an empty app view with no login form. This is not a valid unauthenticated login capture; login selectors remain unverified.
+- This spot-check records aggregate selector counts only. No account IDs, contact data, or raw DOM were saved.
+
+## Populated Location Outbound Thread Spot-Check (2026-12-18)
+
+- A read-only active Conversations thread contained 8 `.chat-bubble-outbound` elements; each was inside `.message-item .message-container.ml-auto` and contained a `.chat-message`.
+- The prior candidates `.message-bubble.outbound`, `.messages-single.--outbound`, and `.hl_conversations--message-outbound` each matched 0. The verified semantic selector is `.chat-bubble-outbound`.
+- Added one sanitized bubble fragment at [`fixtures/classic/fragments/conversation-outbound.html`](../fixtures/classic/fragments/conversation-outbound.html) for preview and computed-style coverage. Message text, IDs, links, and other attributes were removed.
+- The first location had three selectable pipeline boards with 5, 8, and 6 stage headers, respectively, but no deal cards.
+- No account IDs, contact names, message contents, or other personal data were saved.
+
+## Active Opportunities Board Spot-Check (2026-12-18)
+
+- A populated Opportunities board rendered 61 `.crm-opportunities-card` elements across 5 stage headers. Board containers `.opportunities-scroll`, `.crm-opportunities-board`, `.stage-scrollable-container`, and `#OpportunitiesList` were present.
+- The verified card root was `.crm-opportunities-card`, on a `div` with the classes `opportunitiesCard border border-transparent crm-opportunities-card hr-card`. Its content included `.crm-opportunities-card-header`, `.crm-opportunities-card-name`, `.crm-opportunities-card-assignee`, and `.crm-opportunities-card-fields`.
+- Added a sanitized representative card at [`fixtures/classic/fragments/opportunity-card.html`](../fixtures/classic/fragments/opportunity-card.html), inserted in the Opportunities preview for production-CSS computed-style coverage. Personal text and all source attributes other than classes were omitted.
+- `.crm-opportunities-card-wrapper .ui-card` and the older `.hl_opportunities`, `.hl_opportunity-card`, and `.opportunity-card` candidates were not observed and remain unverified.
+- No account identifiers, deal names, contact names, monetary values, or other personal data were saved.
+
 ## Capture Metadata
 - **Accounts audited**: `clean` (no theme active, `data-ag-theme: null`) and `themed` (`data-ag-theme: ad-ios-nebula-3`)
 - **Viewport**: 1920x889
@@ -41,8 +67,8 @@
 | `opportunityStageHeader` | classic | *(none)* | `.hl_opportunities .stage-header`<br>`.opportunities-column-header`<br>`.card-header.stage-title` | **UNVERIFIED** — all selectors in group matched 0 across all 12 screens (candidates for removal) |
 | `opportunityStageHeader` | modern | `.crm-opportunities-stage-header` (1/12, max 9)<br>`.opportunitiesCard.stageHeaderBg` (1/12, max 9) | `[data-testid="stage-header"]`<br>`.v2-stage-header`<br>`.hl-v2-kanban-header` | Dead entries are **UNVERIFIED** candidates for removal; Modern `.crm-opportunities-*` / `#OpportunitiesList` render inside Classic `#sidebar-v2` shell |
 | `opportunityCard` | classic | *(none)* | `.hl_opportunities .opportunitiesCard`<br>`.hl_opportunity-card`<br>`.opportunity-card` | **UNVERIFIED** — all selectors in group matched 0 across all 12 screens (candidates for removal) |
-| `opportunityCard` | modern | *(none)* | `[data-testid="opportunity-card"]`<br>`.v2-opportunity-card`<br>`.hl-v2-deal-card`<br>`.crm-opportunities-card`<br>`.crm-opportunities-card-wrapper .ui-card` | **UNVERIFIED** — all selectors in group matched 0 across all 12 screens (candidates for removal) |
-| `conversationsOutbound` | classic | *(none)* | `.message-bubble.outbound`<br>`.messages-single.--outbound`<br>`.hl_conversations--message-outbound` | **UNVERIFIED** — all selectors in group matched 0 across all 12 screens (candidates for removal) |
+| `opportunityCard` | modern | `.crm-opportunities-card` (61, populated-board spot-check) | `[data-testid="opportunity-card"]`<br>`.v2-opportunity-card`<br>`.hl-v2-deal-card`<br>`.crm-opportunities-card-wrapper .ui-card` | Original 12 captures had no cards; the separate populated-board spot-check above verified `.crm-opportunities-card`. Other candidates remain unverified. |
+| `conversationsOutbound` | classic | `.chat-bubble-outbound` (8, populated-thread spot-check) | `.message-bubble.outbound`<br>`.messages-single.--outbound`<br>`.hl_conversations--message-outbound` | Original 12 captures had no open thread; separate populated-thread spot-check verified `.chat-bubble-outbound`. These legacy candidates remain unverified. |
 | `conversationsOutbound` | modern | *(none)* | `[data-testid="message-outbound"]`<br>`.v2-msg-outbound`<br>`.hl-v2-bubble-out` | **UNVERIFIED** — all selectors in group matched 0 across all 12 screens (candidates for removal) |
 | `primaryButton` | classic | *(none)* | `.btn.btn-primary:not(.btn-circle)`<br>`.hl-btn-primary`<br>`button.btn-success` | **UNVERIFIED** — all selectors in group matched 0 across all 12 screens (candidates for removal) |
 | `primaryButton` | modern | `.n-button--primary-type` (3/12, max 1)<br>`.hr-button--primary-type` (2/12, max 3)<br>`.hr-button--primary` (12/12, max 2) | `[data-testid="primary-btn"]`<br>`.hl-v2-btn-primary` | Dead entries are **UNVERIFIED** candidates for removal; HighRise `.hr-button--primary*` renders inside Classic `#sidebar-v2` shell |

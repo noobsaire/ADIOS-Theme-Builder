@@ -6,7 +6,7 @@ A React + TypeScript white-label theme studio for **GoHighLevel (GHL)** that com
 
 - **Builder UI**: React 19, Vite 6, TypeScript 5, Zustand 5, Tailwind CSS v4 (builder UI only), Vitest 3, Playwright (Chromium E2E).
 - **Core Engine (`src/engine/`)**: Framework-agnostic TypeScript compiler (no React imports) — schema, templates, OKLAB/WCAG color math, centralized GHL selector registry (`ghlSelectors.ts`), and CSS/JS/hosted compilers.
-- **Live Preview (`src/components/preview/`)**: Same-origin iframe (`IframePortal`) rendering 5 verbatim Classic GHL HTML fixtures (`fixtures/classic/`) with `ghlBaseline.css`, live production CSS, and the compiled production JS runtime via an `AppUtils` shim.
+- **Live Preview (`src/components/preview/`)**: Same-origin iframe (`IframePortal`) rendering 5 Classic GHL route fixtures (`fixtures/classic/`) with `ghlBaseline.css`, live production CSS, and the compiled production JS runtime via an `AppUtils` shim. Conversations and Opportunities include sanitized live-captured outbound message and deal card fragments for styling preview and coverage.
 - **Hosting Server (`server/index.mjs`)**: Lightweight Node HTTP server serving the built SPA, Basic-Auth-protected `/api/scripts` publish endpoints, and public CORS-enabled `/scripts/*.js|css` assets for GHL.
 
 ## Quick Start
@@ -49,6 +49,8 @@ window.__ADIOS_THEME_CONTROLLER__.diagnose()
 ```
 
 This waits up to 10 s for `#sidebar-v2` nav links to hydrate, then logs the active route context, active theme key, `AppUtils` availability, computed sidebar colors, and a 20-part selector match table.
+
+To import the selector match table into the builder, run `JSON.stringify(await window.__ADIOS_THEME_CONTROLLER__.diagnose())` in GHL DevTools and paste the returned JSON into the builder’s **Selector Health** panel.
 
 ## Deployment (Docker + Traefik)
 

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  Activity,
   Calendar,
   Crosshair,
   Eye,
@@ -21,6 +22,7 @@ import {
 } from '../../state/themeStore';
 import { FIXTURE_ROUTES } from './fixtures';
 import { IframePortal, type InspectedPartInfo } from './IframePortal';
+import { SelectorHealthPanel } from './SelectorHealthPanel';
 
 const ROUTE_ICONS: Record<PreviewRoute, typeof LayoutDashboard> = {
   dashboard: LayoutDashboard,
@@ -42,6 +44,7 @@ export function PreviewWorkspace() {
   const togglePrivacy = useThemeStore((s) => s.togglePrivacy);
 
   const [inspectedPart, setInspectedPart] = useState<InspectedPartInfo | null>(null);
+  const [selectorHealthOpen, setSelectorHealthOpen] = useState(false);
 
   const activeRouteMeta =
     FIXTURE_ROUTES.find((r) => r.id === previewRoute) ?? FIXTURE_ROUTES[0];
@@ -64,11 +67,11 @@ export function PreviewWorkspace() {
         : 'w-full max-w-[1160px]';
 
   return (
-    <main className="flex-1 min-w-0 flex flex-col bg-[#E8EFF7] lg:h-[calc(100vh-56px)] overflow-hidden">
+    <main className="relative flex-1 min-w-0 flex flex-col bg-[#E8EFF7] lg:h-[calc(100vh-56px)] overflow-hidden">
       {/* Floating Preview Toolbar */}
       <div
         data-tour-section="preview-toolbar"
-        className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 bg-white/85 backdrop-blur-md border-b border-slate-200/80"
+        className="relative z-40 flex flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 bg-white/85 backdrop-blur-md border-b border-slate-200/80"
       >
         <div className="flex flex-wrap items-center gap-2">
           {/* Fixture Route Switcher */}
@@ -96,6 +99,21 @@ export function PreviewWorkspace() {
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSelectorHealthOpen((open) => !open)}
+            aria-expanded={selectorHealthOpen}
+            aria-controls="selector-health-panel"
+            className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[12px] font-medium border transition-all cursor-pointer ${
+              selectorHealthOpen
+                ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
+            }`}
+          >
+            <Activity className="h-3.5 w-3.5" />
+            <span>Selector Health</span>
+          </button>
+
           {/* Privacy Blur Preview Toggle */}
           {config.buttonsPrivacy.privacyEyeEnabled && (
             <button
@@ -160,6 +178,13 @@ export function PreviewWorkspace() {
               </button>
             ))}
           </div>
+        </div>
+        <div
+          id="selector-health-panel"
+          hidden={!selectorHealthOpen}
+          className="absolute left-0 right-0 top-full z-30 max-h-[calc(100vh-80px)] overflow-y-auto shadow-xl"
+        >
+          <SelectorHealthPanel />
         </div>
       </div>
 

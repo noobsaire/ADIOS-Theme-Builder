@@ -13,7 +13,7 @@ Quick reference for current architecture, live GoHighLevel (GHL) ground-truth fi
 - **Audit results**: Read-only Chrome DevTools audit across CLEAN and THEMED sub-accounts on `app.ad-ios.com` is recorded in [`diagnostics/SUMMARY.md`](../diagnostics/SUMMARY.md) (per-route captures in [`diagnostics/`](../diagnostics/)).
 - **Sanitized DOM fixtures**: Classic-shell HTML fixtures captured from CLEAN (text masked, URLs/values blanked, location IDs scrubbed) live in [`fixtures/classic/`](../fixtures/classic/).
 - **Task A (Issues #2 & #6) complete**:
-  - Restructured [`src/engine/ghlSelectors.ts`](../src/engine/ghlSelectors.ts) into `shell` (Classic `#sidebar-v2`) and `surfaces` (HighRise/NaiveUI embeds), pruning confirmed zero-match and New-UI-only selectors while keeping `login*`, `opportunityCard`, and `conversationsOutbound` marked `// UNVERIFIED`.
+  - Restructured [`src/engine/ghlSelectors.ts`](../src/engine/ghlSelectors.ts) into `shell` (Classic `#sidebar-v2`) and `surfaces` (HighRise/NaiveUI embeds), pruning confirmed zero-match and New-UI-only selectors. `login*` remain unverified; `.chat-bubble-outbound` and `.crm-opportunities-card` are verified and covered by sanitized fixtures.
   - Narrowed `dashboardMain` to `.pmd-app__side-dock-main-surface` + `#location-dashboard` (fixture-verified that `.hr-wrapper-container` over-applies to modals, header power-dialer, onboarding chat, and sidebars).
   - Removed dead `svg` / `.sidebar-image-icon` nav icon rules and added `<i>` custom-link tile handling in [`src/engine/compileCss.ts`](../src/engine/compileCss.ts).
   - Deleted `detectLayout()` and `data-ag-layout` from runtime JS, store, and preview components; updated `diagnose()` to wait/retry up to 10 s for `#sidebar-v2` nav links.
@@ -26,11 +26,11 @@ Quick reference for current architecture, live GoHighLevel (GHL) ground-truth fi
   - Added `PatchManager` in [`src/engine/compileJs.ts`](../src/engine/compileJs.ts) recording original inline styles (`display`, `flex-direction`, `order`) and `.nav-title` text before first mutation, restoring them cleanly on revert, `topbar` toggle, theme switch, unthemed routes, or `destroy()`.
   - Replaced `attachFlyouts()` with lifecycle-managed `FlyoutManager` (matches `GHL_MENU_ID_MAP` IDs before `href`, `160ms` hover-bridge delay, `Escape`/click-outside dismissal, full listener/popup teardown on disable, sidebar + topbar viewport clamping).
   - Narrowed `MutationObserver` to `#sidebar-v2` + `.hl_header` with a self-disconnecting `#app` mount fallback and `isPatching` self-mutation guard, split `applyAttributes()` vs debounced/idle `patchDom()`, added `destroy()` teardown, and implemented source-scoped / `{ replace: true }` `register()` semantics (with `compileHostedScript()` passing `sourceId: slug`).
-  - **Remaining preview vs production gap**: Preview now executes 100% production CSS + compiled runtime JS on all 5 Classic fixtures; only uncaptured routes (`/login`, `/agency`) and `UNVERIFIED` selectors (`opportunityCard`, `conversationsOutbound`) remain outside fixture coverage.
+  - **Remaining preview vs production gap**: Preview now executes production CSS + compiled runtime JS on all 5 Classic fixtures and includes sanitized live outbound-message and opportunity-card fragments; uncaptured `/login` and `/agency` routes remain outside fixture coverage.
 
 ## Top Priorities (See [`docs/ROADMAP.md`](ROADMAP.md))
 
-1. **Selector health UI & remaining captures** (Issue #2) — capture `/login`, active Opportunities deal cards, and open Conversations outbound bubbles; surface `diagnose()` in a builder UI health panel.
+1. **Remaining selector captures** (Issue #2) — capture an unauthenticated `/login` screen. Outbound Conversations bubbles and Opportunities deal cards are verified with sanitized fixture and computed-style coverage. The builder health panel imports pasted JSON from `diagnose()`.
 2. **Deduplicate multi-theme CSS** (Issue #3) — split shared structural CSS from per-theme `--ag-*` token blocks.
 3. **Fix hosted caching & CSS duplication** (Issue #4) — replace per-minute `?v=` cache-busting with content-hashed immutable assets and a single CSS source of truth.
 

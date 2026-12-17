@@ -910,8 +910,8 @@ export function ExportModal({
                 GHL AppUtils SPA Runtime &amp; Live Diagnostics
               </div>
               <p className="text-[12px] text-blue-900/90">
-                The runtime automatically hooks into GoHighLevel&apos;s official <code>AppUtils</code> API (<code>routeLoaded</code>, <code>routeChangeEvent</code>, <code>RouteHelper</code>, <code>Utilities</code>, <code>Storage</code>, and <code>StoreEvents</code>), tags <code>&lt;html data-ghl-location-id=&quot;...&quot;&gt;</code> on sub-account routes, and falls back gracefully in Agency White-Label Custom JS. Append <code>?adios_debug=1</code> to any GHL URL or run{' '}
-                <code>window.__ADIOS_THEME_CONTROLLER__.diagnose()</code> in DevTools Console to inspect matched selectors, <code>AppUtils</code> status, and computed sidebar colors.
+                The runtime automatically hooks into GoHighLevel&apos;s official <code>AppUtils</code> API (<code>routeLoaded</code>, <code>routeChangeEvent</code>, <code>RouteHelper</code>, <code>Utilities</code>, <code>Storage</code>, and <code>StoreEvents</code>), tags <code>&lt;html data-ghl-location-id=&quot;...&quot;&gt;</code> on sub-account routes, and falls back gracefully in Agency White-Label Custom JS. Append <code>?adios_debug=1</code> to any GHL URL to log diagnostics, or run{' '}
+                <code>JSON.stringify(await window.__ADIOS_THEME_CONTROLLER__.diagnose())</code> in the GHL DevTools Console and paste the returned JSON into the builder&apos;s <strong>Selector Health</strong> panel. The returned array reports selector group match counts and the first matched selector; context and computed styles are logged separately.
               </p>
             </div>
           </div>
