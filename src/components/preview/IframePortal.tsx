@@ -1,17 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  buildRuntimeThemePayload,
   compileThemeCss,
+  compileThemeJs,
   computeThemeTokens,
+  extractLocationId,
   FONT_OPTIONS,
   getSelectorList,
   GHL_SELECTORS,
-  slugifyThemeId,
   type GhlPartKey,
+  type RuntimeThemePayload,
   type ThemeConfig,
 } from '../../engine';
 import type { PreviewRoute } from '../../state/themeStore';
 import {
   FIXTURE_HTML,
+  FIXTURE_ROUTES,
   getPlaceholderImgSrc,
   injectPlaceholderImages,
   mapSidebarLinkIdToRoute,
@@ -31,6 +35,66 @@ interface IframePortalProps {
   inspectorMode: boolean;
   onNavigate?: (route: PreviewRoute) => void;
   onInspectPart?: (info: InspectedPartInfo | null) => void;
+  onPrivacyChange?: (active: boolean) => void;
+}
+
+interface AdiosThemeController {
+  register: (
+    list: RuntimeThemePayload[],
+    options?: { replace?: boolean; sourceId?: string }
+  ) => void;
+  evaluate: () => void;
+  diagnose: () => Promise<unknown>;
+  destroy: () => void;
+}
+
+interface PreviewIframeWindow extends Window {
+  AppUtils?: {
+    RouteHelper: {
+      getCurrentRoute: () => { path: string; fullPath: string };
+      navigate: (target: { path?: string } | string) => Promise<void>;
+    };
+    Utilities: {
+      getCurrentLocation: () => Promise<{ id: string }>;
+      getCurrentUser: () => Promise<{ firstName: string; name: string }>;
+    };
+    Storage: {
+      getData: (key: string) => Promise<string | null>;
+      setData: (key: string, value: string) => Promise<void>;
+    };
+  };
+  __ADIOS_THEME_CONTROLLER__?: AdiosThemeController;
+}
+
+function mapPathToFixtureRoute(rawPath: string): PreviewRoute | null {
+  const lower = String(rawPath || '').toLowerCase();
+  if (lower.includes('/conversations')) return 'conversations';
+  if (lower.includes('/contacts')) return 'contacts';
+  if (lower.includes('/opportunities')) return 'opportunities';
+  if (lower.includes('/calendars')) return 'calendars';
+  if (lower.includes('/dashboard')) return 'dashboard';
+  return null;
+}
+
+function getPreviewLocationId(config: ThemeConfig): string {
+  if (config.targeting.mode === 'single') {
+    return extractLocationId(config.targeting.locationId) || 'LOC_PREVIEW';
+  }
+  return 'LOC_PREVIEW';
+}
+
+function buildPreviewRuntimeConfig(config: ThemeConfig): ThemeConfig {
+  return {
+    ...config,
+    targeting: {
+      ...config.targeting,
+      restrictToDomain: false,
+      locationId:
+        config.targeting.mode === 'single'
+          ? extractLocationId(config.targeting.locationId) || 'LOC_PREVIEW'
+          : config.targeting.locationId,
+    },
+  };
 }
 
 const INSPECT_ORDER: readonly GhlPartKey[] = [
@@ -57,6 +121,7 @@ export function IframePortal({
   inspectorMode,
   onNavigate,
   onInspectPart,
+  onPrivacyChange,
 }: IframePortalProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [docReady, setDocReady] = useState(false);
@@ -65,6 +130,17 @@ export function IframePortal({
   onNavigateRef.current = onNavigate;
   const onInspectPartRef = useRef(onInspectPart);
   onInspectPartRef.current = onInspectPart;
+  const onPrivacyChangeRef = useRef(onPrivacyChange);
+  onPrivacyChangeRef.current = onPrivacyChange;
+
+  const configRef = useRef(config);
+  configRef.current = config;
+  const routeRef = useRef<PreviewRoute>(previewRoute);
+  routeRef.current = previewRoute;
+  const locationIdRef = useRef<string>(getPreviewLocationId(config));
+  locationIdRef.current = getPreviewLocationId(config);
+  const privacyRef = useRef<boolean>(privacyActive);
+  privacyRef.current = privacyActive;
 
   const tokens = useMemo(() => computeThemeTokens(config), [config]);
   const compiledCss = useMemo(
@@ -75,18 +151,15 @@ export function IframePortal({
     () => FONT_OPTIONS.find((f) => f.id === config.fontId) ?? FONT_OPTIONS[0],
     [config.fontId]
   );
-  const themeKey = useMemo(
-    () => slugifyThemeId(config.id || config.name, 'adios-theme'),
-    [config.id, config.name]
-  );
 
-  // Initialize the same-origin iframe document ONCE (zero reloads on theme mutations)
+  // Initialize the same-origin iframe document & AppUtils shim ONCE (zero reloads on theme mutations)
   useEffect(() => {
     const iframe = iframeRef.current;
     if (!iframe) return;
 
     const doc = iframe.contentDocument;
-    if (!doc) return;
+    const win = iframe.contentWindow as PreviewIframeWindow | null;
+    if (!doc || !win) return;
 
     if (!doc.getElementById('adios-fixture-mount')) {
       doc.open();
@@ -119,10 +192,56 @@ export function IframePortal({
       doc.head.appendChild(themeStyle);
     }
 
+    const storageMap = new Map<string, string>();
+    win.AppUtils = {
+      RouteHelper: {
+        getCurrentRoute: () => {
+          const meta =
+            FIXTURE_ROUTES.find((r) => r.id === routeRef.current) ?? FIXTURE_ROUTES[0];
+          const fullPath = `/v2/location/${locationIdRef.current}${meta.path}`;
+          return { path: fullPath, fullPath };
+        },
+        navigate: (target) => {
+          const rawPath = typeof target === 'string' ? target : target?.path ?? '';
+          const mapped = mapPathToFixtureRoute(rawPath);
+          if (mapped) {
+            onNavigateRef.current?.(mapped);
+          }
+          return Promise.resolve();
+        },
+      },
+      Utilities: {
+        getCurrentLocation: () => Promise.resolve({ id: locationIdRef.current }),
+        getCurrentUser: () => Promise.resolve({ firstName: 'Alex', name: 'Alex Morgan' }),
+      },
+      Storage: {
+        getData: (key) => {
+          if (key === 'adios_privacy_blur') {
+            return Promise.resolve(privacyRef.current ? 'on' : 'off');
+          }
+          return Promise.resolve(storageMap.get(key) ?? null);
+        },
+        setData: (key, value) => {
+          storageMap.set(key, value);
+          if (key === 'adios_privacy_blur') {
+            const next = value === 'on';
+            if (privacyRef.current !== next) {
+              privacyRef.current = next;
+              onPrivacyChangeRef.current?.(next);
+            }
+          }
+          return Promise.resolve();
+        },
+      },
+    };
+
     const handleClick = (e: MouseEvent) => {
       const target = e.target as Element | null;
       const anchor = target?.closest?.('a');
       if (!anchor) return;
+      if (anchor.closest('#adios-welcome-banner, #adios-hover-flyout')) {
+        return;
+      }
       e.preventDefault();
       const mapped = mapSidebarLinkIdToRoute(anchor.id);
       if (mapped) {
@@ -135,20 +254,51 @@ export function IframePortal({
 
     return () => {
       doc.removeEventListener('click', handleClick);
+      try {
+        win.__ADIOS_THEME_CONTROLLER__?.destroy();
+      } catch {
+        // Ignore teardown errors if iframe is already detached
+      }
     };
   }, []);
 
-  // Mount verbatim Classic GHL HTML fixture when route changes & inject placeholder <img> srcs
+  // Mount verbatim Classic GHL HTML fixture when route changes & run/notify production runtime
   useEffect(() => {
     if (!docReady) return;
     const doc = iframeRef.current?.contentDocument;
+    const win = iframeRef.current?.contentWindow as PreviewIframeWindow | null;
     const mountEl = doc?.getElementById('adios-fixture-mount');
-    if (!mountEl) return;
+    if (!doc || !win || !mountEl) return;
 
     mountEl.innerHTML = FIXTURE_HTML[previewRoute];
-    injectPlaceholderImages(mountEl, config.brand.logoUrl);
+    injectPlaceholderImages(mountEl, configRef.current.brand.logoUrl);
     onInspectPartRef.current?.(null);
+
+    if (!win.__ADIOS_THEME_CONTROLLER__) {
+      const runtimeScript = doc.createElement('script');
+      runtimeScript.id = 'adios-compiled-runtime';
+      runtimeScript.textContent = compileThemeJs(
+        buildPreviewRuntimeConfig(configRef.current)
+      );
+      doc.head.appendChild(runtimeScript);
+    } else {
+      win.dispatchEvent(new Event('routeChangeEvent'));
+      win.__ADIOS_THEME_CONTROLLER__.evaluate();
+    }
   }, [docReady, previewRoute]);
+
+  // Push live theme updates into the running controller without reloading the iframe
+  useEffect(() => {
+    if (!docReady) return;
+    const win = iframeRef.current?.contentWindow as PreviewIframeWindow | null;
+    const ctrl = win?.__ADIOS_THEME_CONTROLLER__;
+    if (!ctrl) return;
+
+    ctrl.register(
+      buildRuntimeThemePayload([buildPreviewRuntimeConfig(config)]),
+      { replace: true }
+    );
+  }, [docReady, config]);
 
   // Sync brand logo URL onto the mounted fixture without re-mounting HTML
   useEffect(() => {
@@ -179,7 +329,7 @@ export function IframePortal({
     }
   }, [docReady, activeFont.googleUrl]);
 
-  // Sync live compiled production CSS and root data-ag-* attributes at 60fps
+  // Sync live compiled production CSS, inspector, and privacy attributes at 60fps
   useEffect(() => {
     if (!docReady) return;
     const doc = iframeRef.current?.contentDocument;
@@ -191,20 +341,24 @@ export function IframePortal({
     }
 
     const html = doc.documentElement;
-    html.setAttribute('data-ag-theme', themeKey);
-    html.setAttribute('data-ag-scope', 'location');
-    html.setAttribute('data-ag-topbar', config.layout.navMode === 'topbar' ? 'true' : 'false');
     html.setAttribute('data-ag-privacy', privacyActive ? 'on' : 'off');
     html.setAttribute('data-ag-inspector', inspectorMode ? 'on' : 'off');
-  }, [
-    docReady,
-    compiledCss,
-    themeKey,
-    previewRoute,
-    config.layout.navMode,
-    privacyActive,
-    inspectorMode,
-  ]);
+
+    const eyeBtn = doc.getElementById('adios-privacy-eye') as HTMLButtonElement | null;
+    if (eyeBtn) {
+      const span = eyeBtn.querySelector('span');
+      if (span) span.textContent = privacyActive ? 'Privacy: ON' : 'Privacy';
+      eyeBtn.style.borderColor = privacyActive
+        ? 'var(--ag-primary,#4F46E5)'
+        : 'var(--ag-surface-border,#cbd5e1)';
+      eyeBtn.style.background = privacyActive
+        ? 'var(--ag-primary-soft,rgba(79,70,229,0.12))'
+        : 'var(--ag-surface-bg,#fff)';
+      eyeBtn.style.color = privacyActive
+        ? 'var(--ag-primary,#4F46E5)'
+        : 'var(--ag-text-primary,#0f172a)';
+    }
+  }, [docReady, compiledCss, previewRoute, privacyActive, inspectorMode]);
 
   // Inspector mode: highlight real GHL_SELECTORS matches on hover
   useEffect(() => {

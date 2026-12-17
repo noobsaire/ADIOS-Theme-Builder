@@ -198,6 +198,9 @@ export function PreviewWorkspace() {
               inspectorMode={inspectorMode}
               onNavigate={setPreviewRoute}
               onInspectPart={setInspectedPart}
+              onPrivacyChange={(next) => {
+                if (next !== privacyActive) togglePrivacy();
+              }}
             />
 
             {inspectorMode && inspectedPart && (
