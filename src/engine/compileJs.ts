@@ -12,7 +12,54 @@ function safeSerializeJson(data: unknown): string {
     .replace(/\u2029/g, '\\u2029');
 }
 
-function buildRuntimePayload(themes: ThemeConfig[]) {
+export interface RuntimeThemePayload {
+  key: string;
+  name: string;
+  brand: {
+    name: string;
+    logoUrl: string;
+    domain: string;
+  };
+  targeting: {
+    mode: ThemeConfig['targeting']['mode'];
+    locationId: string;
+    applyToAgency: boolean;
+    applyToLogin: boolean;
+    restrictToDomain: boolean;
+  };
+  layout: {
+    navMode: ThemeConfig['layout']['navMode'];
+    hoverFlyouts: boolean;
+  };
+  welcomeBanner: {
+    enabled: boolean;
+    layout: ThemeConfig['welcomeBanner']['layout'];
+    design: ThemeConfig['welcomeBanner']['design'];
+    height: ThemeConfig['welcomeBanner']['height'];
+    subtitle: string;
+    showClock: boolean;
+    iconOnlyLinks: boolean;
+    photoUrl: string;
+  };
+  login: {
+    enabled: boolean;
+    layout: ThemeConfig['login']['layout'];
+    headline: string;
+    subheadline: string;
+    hideFooter: boolean;
+  };
+  privacyEyeEnabled: boolean;
+  menuItems: Array<{
+    id: string;
+    defaultLabel: string;
+    label: string;
+    visible: boolean;
+    badge: string;
+    order: number;
+  }>;
+}
+
+export function buildRuntimeThemePayload(themes: ThemeConfig[]): RuntimeThemePayload[] {
   return themes.map((cfg) => ({
     key: slugifyThemeId(cfg.id || cfg.name, 'adios-theme'),
     name: cfg.name,
@@ -74,7 +121,7 @@ export function compileBundleJs(
   themes: ThemeConfig[],
   options?: CompileJsOptions
 ): string {
-  const payloadJson = safeSerializeJson(buildRuntimePayload(themes));
+  const payloadJson = safeSerializeJson(buildRuntimeThemePayload(themes));
   const selectorChainsJson = safeSerializeJson(
     Object.fromEntries(
       Object.entries(GHL_SELECTORS).map(([k, v]) => [k, [...v.shell, ...v.surfaces]])
@@ -539,17 +586,143 @@ export function compileBundleJs(
       return null;
     }
 
-    function applyMenuPatches(theme) {
+    function createPatchManager() {
+      var styleRecords = [];
+      var textRecords = [];
+
+      function findStyleRecord(el) {
+        for (var i = 0; i < styleRecords.length; i++) {
+          if (styleRecords[i].el === el) return styleRecords[i];
+        }
+        return null;
+      }
+
+      function findTextRecord(el) {
+        for (var i = 0; i < textRecords.length; i++) {
+          if (textRecords[i].el === el) return textRecords[i];
+        }
+        return null;
+      }
+
+      function setStyle(el, prop, value, priority) {
+        if (!el || !el.style) return;
+        var prio = priority || '';
+        var rec = findStyleRecord(el);
+        if (!rec) {
+          rec = { el: el, props: {} };
+          styleRecords.push(rec);
+        }
+        if (!Object.prototype.hasOwnProperty.call(rec.props, prop)) {
+          rec.props[prop] = {
+            value: el.style.getPropertyValue(prop),
+            priority: el.style.getPropertyPriority(prop),
+          };
+        }
+        if (el.style.getPropertyValue(prop) !== String(value) || el.style.getPropertyPriority(prop) !== prio) {
+          el.style.setProperty(prop, String(value), prio);
+        }
+      }
+
+      function restoreStyle(el, prop) {
+        if (!el || !el.style) return;
+        var rec = findStyleRecord(el);
+        if (!rec || !Object.prototype.hasOwnProperty.call(rec.props, prop)) return;
+        var orig = rec.props[prop];
+        try {
+          if (el.isConnected !== false) {
+            if (orig.value) {
+              el.style.setProperty(prop, orig.value, orig.priority || '');
+            } else {
+              el.style.removeProperty(prop);
+            }
+          }
+        } catch (e) {}
+        delete rec.props[prop];
+        if (Object.keys(rec.props).length === 0) {
+          var idx = styleRecords.indexOf(rec);
+          if (idx >= 0) styleRecords.splice(idx, 1);
+        }
+      }
+
+      function setText(el, nextText) {
+        if (!el) return;
+        var rec = findTextRecord(el);
+        if (!rec) {
+          rec = { el: el, originalText: el.textContent };
+          textRecords.push(rec);
+        }
+        if (el.textContent !== nextText) {
+          el.textContent = nextText;
+        }
+      }
+
+      function restoreText(el) {
+        if (!el) return;
+        var rec = findTextRecord(el);
+        if (!rec) return;
+        try {
+          if (el.isConnected !== false && el.textContent !== rec.originalText) {
+            el.textContent = rec.originalText;
+          }
+        } catch (e) {}
+        var idx = textRecords.indexOf(rec);
+        if (idx >= 0) textRecords.splice(idx, 1);
+      }
+
+      function restoreAll() {
+        for (var i = styleRecords.length - 1; i >= 0; i--) {
+          var rec = styleRecords[i];
+          var el = rec.el;
+          if (el && el.style && el.isConnected !== false) {
+            var props = Object.keys(rec.props);
+            for (var p = 0; p < props.length; p++) {
+              var prop = props[p];
+              var orig = rec.props[prop];
+              try {
+                if (orig.value) {
+                  el.style.setProperty(prop, orig.value, orig.priority || '');
+                } else {
+                  el.style.removeProperty(prop);
+                }
+              } catch (e) {}
+            }
+          }
+        }
+        styleRecords = [];
+
+        for (var j = textRecords.length - 1; j >= 0; j--) {
+          var tRec = textRecords[j];
+          try {
+            if (tRec.el && tRec.el.isConnected !== false && tRec.el.textContent !== tRec.originalText) {
+              tRec.el.textContent = tRec.originalText;
+            }
+          } catch (e) {}
+        }
+        textRecords = [];
+      }
+
+      return {
+        setStyle: setStyle,
+        restoreStyle: restoreStyle,
+        setText: setText,
+        restoreText: restoreText,
+        restoreAll: restoreAll,
+      };
+    }
+
+    function applyMenuPatches(theme, patchManager) {
       var navLists = queryAllUnique('sidebarNavList');
       if (!navLists.length) return;
+      var isTopbar = theme.layout.navMode === 'topbar';
       var links = [];
       for (var i = 0; i < navLists.length; i++) {
         var navEl = navLists[i];
-        if (theme.layout.navMode !== 'topbar') {
-          if (navEl.style.display !== 'flex') {
-            navEl.style.display = 'flex';
-            navEl.style.flexDirection = 'column';
-          }
+        if (!isTopbar) {
+          patchManager.setStyle(navEl, 'display', 'flex');
+          patchManager.setStyle(navEl, 'flex-direction', 'column');
+        } else {
+          patchManager.restoreStyle(navEl, 'display');
+          patchManager.restoreStyle(navEl, 'flex-direction');
         }
         var found = navEl.querySelectorAll('a');
         for (var j = 0; j < found.length; j++) {
@@ -578,26 +751,36 @@ export function compileBundleJs(
           });
         }
         if (!match) return;
-        match.style.display = item.visible ? '' : 'none';
-        match.style.order = String(item.order);
+        if (!item.visible) {
+          patchManager.setStyle(match, 'display', 'none');
+        } else {
+          patchManager.restoreStyle(match, 'display');
+        }
+        patchManager.setStyle(match, 'order', String(item.order));
         if (matchedChildren.indexOf(match) === -1) matchedChildren.push(match);
         var labelEl = findNavLabelElement(match);
-        if (labelEl && item.label && item.label !== item.defaultLabel && labelEl.textContent !== item.label) {
-          labelEl.textContent = item.label;
+        if (labelEl) {
+          if (item.label && item.label !== item.defaultLabel) {
+            patchManager.setText(labelEl, item.label);
+          } else {
+            patchManager.restoreText(labelEl);
+          }
         }
       });
 
-      if (theme.layout.navMode !== 'topbar') {
-        for (var n = 0; n < navLists.length; n++) {
-          var kids = navLists[n].children;
-          for (var c = 0; c < kids.length; c++) {
-            var child = kids[c];
-            if (matchedChildren.indexOf(child) !== -1) continue;
+      for (var n = 0; n < navLists.length; n++) {
+        var kids = navLists[n].children;
+        for (var c = 0; c < kids.length; c++) {
+          var child = kids[c];
+          if (matchedChildren.indexOf(child) !== -1) continue;
+          if (!isTopbar) {
             if (child.id === 'sb_ask-ai') {
-              child.style.order = '-1';
+              patchManager.setStyle(child, 'order', '-1');
             } else {
-              child.style.order = String(100 + c);
+              patchManager.setStyle(child, 'order', String(100 + c));
             }
+          } else {
+            patchManager.restoreStyle(child, 'order');
           }
         }
       }
@@ -676,6 +859,7 @@ export function compileBundleJs(
       var storeEventsBound = false;
       var pendingDiagnosePromise = null;
       var lastDebugSig = '';
+      var patchManager = createPatchManager();
 
       function bindStoreEvents() {
         if (storeEventsBound) return;
@@ -718,12 +902,14 @@ export function compileBundleJs(
           html.removeAttribute('data-ag-topbar');
           try { localStorage.removeItem(cacheScopeKey); } catch (e) {}
           cleanupInjected();
+          patchManager.restoreAll();
           activeKey = '';
           return;
         }
 
         if (activeKey !== theme.key) {
           cleanupInjected();
+          patchManager.restoreAll();
           activeKey = theme.key;
         }
 
@@ -734,7 +920,7 @@ export function compileBundleJs(
 
         mountPrivacyEye(theme);
         mountWelcomeBanner(theme, ctx);
-        applyMenuPatches(theme);
+        applyMenuPatches(theme, patchManager);
         attachFlyouts(theme, ctx);
 
         if (window.location.search.indexOf('adios_debug=1') !== -1) {

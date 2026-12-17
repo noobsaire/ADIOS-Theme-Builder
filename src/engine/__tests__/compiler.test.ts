@@ -3,6 +3,7 @@ import { createDefaultThemeConfig } from '../schema';
 import { computeThemeTokens } from '../colorEngine';
 import {
   buildLoaderSnippet,
+  buildRuntimeThemePayload,
   compileHostedScript,
   compileTheme,
   compileThemeBundle,
@@ -589,5 +590,376 @@ describe('GHL v2 layout fixes and AppUtils SPA integration', () => {
     expect(fastHead).toContain('rel="preconnect"');
     expect(fastHead).toContain('rel="preload" href="https://themes.ad-ios.com/scripts/fast-load-test.css?v=1700000000" as="style"');
     expect(fastHead).toContain('rel="preload" href="https://themes.ad-ios.com/scripts/fast-load-test.js?v=1700000000" as="script"');
+  });
+});
+
+interface MockStyleBag {
+  _map: Map<string, { value: string; priority: string }>;
+  cssText: string;
+  display: string;
+  flexDirection: string;
+  order: string;
+  left: string;
+  top: string;
+  borderColor: string;
+  background: string;
+  color: string;
+  getPropertyValue: (prop: string) => string;
+  getPropertyPriority: (prop: string) => string;
+  setProperty: (prop: string, val: string, priority?: string) => void;
+  removeProperty: (prop: string) => string;
+}
+
+function createMockStyle(initial: Record<string, string> = {}): MockStyleBag {
+  const map = new Map<string, { value: string; priority: string }>();
+  for (const [k, v] of Object.entries(initial)) {
+    map.set(k, { value: v, priority: '' });
+  }
+  const toKebab = (p: string) => p.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase());
+  const bag: Record<string, unknown> = {
+    _map: map,
+    cssText: '',
+    getPropertyValue(prop: string) {
+      return map.get(toKebab(prop))?.value ?? '';
+    },
+    getPropertyPriority(prop: string) {
+      return map.get(toKebab(prop))?.priority ?? '';
+    },
+    setProperty(prop: string, val: string, priority = '') {
+      const k = toKebab(prop);
+      if (val === '' || val === null || val === undefined) {
+        map.delete(k);
+      } else {
+        map.set(k, { value: String(val), priority: priority || '' });
+      }
+    },
+    removeProperty(prop: string) {
+      const k = toKebab(prop);
+      const prev = map.get(k)?.value ?? '';
+      map.delete(k);
+      return prev;
+    },
+  };
+  for (const prop of ['display', 'flexDirection', 'order', 'left', 'top', 'borderColor', 'background', 'color']) {
+    Object.defineProperty(bag, prop, {
+      get() {
+        return map.get(toKebab(prop))?.value ?? '';
+      },
+      set(v: string) {
+        const k = toKebab(prop);
+        if (v === '' || v === null || v === undefined) map.delete(k);
+        else map.set(k, { value: String(v), priority: '' });
+      },
+      enumerable: true,
+    });
+  }
+  return bag as unknown as MockStyleBag;
+}
+
+interface MockEl {
+  tagName: string;
+  id: string;
+  className: string;
+  textContent: string;
+  innerHTML: string;
+  isConnected: boolean;
+  parentNode: MockEl | null;
+  parentElement: MockEl | null;
+  children: MockEl[];
+  firstChild: MockEl | null;
+  style: MockStyleBag;
+  attrs: Map<string, string>;
+  listeners: Map<string, Array<(...args: unknown[]) => void>>;
+  rect: { left: number; top: number; right: number; bottom: number; width: number; height: number };
+  setAttribute: (k: string, v: string) => void;
+  getAttribute: (k: string) => string | null;
+  removeAttribute: (k: string) => void;
+  hasAttribute: (k: string) => boolean;
+  addEventListener: (type: string, fn: (...args: unknown[]) => void) => void;
+  removeEventListener: (type: string, fn: (...args: unknown[]) => void) => void;
+  dispatch: (type: string, ev?: Record<string, unknown>) => void;
+  appendChild: (child: MockEl) => MockEl;
+  insertBefore: (child: MockEl, ref: MockEl | null) => MockEl;
+  prepend: (child: MockEl) => void;
+  remove: () => void;
+  querySelector: (sel: string) => MockEl | null;
+  querySelectorAll: (sel: string) => MockEl[];
+  closest: (sel: string) => MockEl | null;
+  contains: (node: unknown) => boolean;
+  getBoundingClientRect: () => { left: number; top: number; right: number; bottom: number; width: number; height: number };
+}
+
+function createMockEl(
+  tagName: string,
+  opts: {
+    id?: string;
+    className?: string;
+    textContent?: string;
+    attrs?: Record<string, string>;
+    style?: Record<string, string>;
+    rect?: { left: number; top: number; right: number; bottom: number; width: number; height: number };
+  } = {}
+): MockEl {
+  const attrs = new Map<string, string>(Object.entries(opts.attrs ?? {}));
+  if (opts.id) attrs.set('id', opts.id);
+  const listeners = new Map<string, Array<(...args: unknown[]) => void>>();
+  const el: MockEl = {
+    tagName: tagName.toUpperCase(),
+    id: opts.id ?? '',
+    className: opts.className ?? '',
+    textContent: opts.textContent ?? '',
+    innerHTML: '',
+    isConnected: true,
+    parentNode: null,
+    parentElement: null,
+    children: [],
+    get firstChild() {
+      return el.children[0] ?? null;
+    },
+    style: createMockStyle(opts.style),
+    attrs,
+    listeners,
+    rect: opts.rect ?? { left: 0, top: 80, right: 220, bottom: 116, width: 220, height: 36 },
+    setAttribute(k, v) {
+      attrs.set(k, v);
+      if (k === 'id') el.id = v;
+    },
+    getAttribute(k) {
+      if (k === 'id') return el.id || null;
+      return attrs.has(k) ? attrs.get(k)! : null;
+    },
+    removeAttribute(k) {
+      attrs.delete(k);
+    },
+    hasAttribute(k) {
+      return attrs.has(k);
+    },
+    addEventListener(type, fn) {
+      const arr = listeners.get(type) ?? [];
+      if (!arr.includes(fn)) arr.push(fn);
+      listeners.set(type, arr);
+    },
+    removeEventListener(type, fn) {
+      const arr = listeners.get(type);
+      if (!arr) return;
+      const idx = arr.indexOf(fn);
+      if (idx >= 0) arr.splice(idx, 1);
+    },
+    dispatch(type, ev = {}) {
+      const arr = (listeners.get(type) ?? []).slice();
+      for (const fn of arr) fn({ target: el, preventDefault() {}, ...ev });
+    },
+    appendChild(child) {
+      if (child.parentNode) child.remove();
+      child.parentNode = el;
+      child.parentElement = el;
+      child.isConnected = el.isConnected;
+      el.children.push(child);
+      return child;
+    },
+    insertBefore(child, ref) {
+      if (child.parentNode) child.remove();
+      child.parentNode = el;
+      child.parentElement = el;
+      child.isConnected = el.isConnected;
+      const idx = ref ? el.children.indexOf(ref) : -1;
+      if (idx >= 0) el.children.splice(idx, 0, child);
+      else el.children.push(child);
+      return child;
+    },
+    prepend(child) {
+      el.insertBefore(child, el.children[0] ?? null);
+    },
+    remove() {
+      if (el.parentNode) {
+        const idx = el.parentNode.children.indexOf(el);
+        if (idx >= 0) el.parentNode.children.splice(idx, 1);
+      }
+      el.parentNode = null;
+      el.parentElement = null;
+      el.isConnected = false;
+    },
+    querySelector(sel) {
+      return el.querySelectorAll(sel)[0] ?? null;
+    },
+    querySelectorAll(sel) {
+      const results: MockEl[] = [];
+      const walk = (node: MockEl) => {
+        for (const c of node.children) {
+          if (matchesSimpleSelector(c, sel)) results.push(c);
+          walk(c);
+        }
+      };
+      walk(el);
+      return results;
+    },
+    closest(sel) {
+      let cur: MockEl | null = el;
+      while (cur) {
+        if (matchesSimpleSelector(cur, sel)) return cur;
+        cur = cur.parentElement;
+      }
+      return null;
+    },
+    contains(node) {
+      if (node === el) return true;
+      return el.children.some((c) => c.contains(node));
+    },
+    getBoundingClientRect() {
+      return el.rect;
+    },
+  };
+  return el;
+}
+
+function matchesSimpleSelector(el: MockEl, sel: string): boolean {
+  const parts = sel.split(',').map((s) => s.trim()).filter(Boolean);
+  for (const part of parts) {
+    const tokens = part.split(/\s+/);
+    const leaf = tokens[tokens.length - 1];
+    if (matchesToken(el, leaf)) {
+      if (tokens.length === 1) return true;
+      let ancestor = el.parentElement;
+      let ti = tokens.length - 2;
+      while (ancestor && ti >= 0) {
+        if (matchesToken(ancestor, tokens[ti])) ti--;
+        ancestor = ancestor.parentElement;
+      }
+      if (ti < 0) return true;
+    }
+  }
+  return false;
+}
+
+function matchesToken(el: MockEl, token: string): boolean {
+  if (token === '*') return true;
+  const tagMatch = token.match(/^([a-zA-Z0-9_-]+)/);
+  if (tagMatch && !token.startsWith('.') && !token.startsWith('#') && !token.startsWith('[')) {
+    if (el.tagName.toLowerCase() !== tagMatch[1].toLowerCase()) return false;
+  }
+  const idMatch = token.match(/#([a-zA-Z0-9_-]+)/);
+  if (idMatch && el.id !== idMatch[1]) return false;
+  const classMatches = token.match(/\.([a-zA-Z0-9_-]+)/g) ?? [];
+  const elClasses = el.className.split(/\s+/).filter(Boolean);
+  for (const cm of classMatches) {
+    if (!elClasses.includes(cm.slice(1))) return false;
+  }
+  return true;
+}
+
+describe('PatchManager restore semantics', () => {
+  it('exports buildRuntimeThemePayload and restores original inline order, display, flexDirection, and nav-title text', () => {
+    const cfg = createDefaultThemeConfig();
+    cfg.id = 'patch-test';
+    cfg.targeting.mode = 'single';
+    cfg.targeting.locationId = 'LOC_1';
+    const convItem = cfg.menuItems.find((m) => m.id === 'conversations')!;
+    convItem.label = 'Team Inbox';
+    convItem.visible = false;
+
+    const payload = buildRuntimeThemePayload([cfg]);
+    expect(payload).toHaveLength(1);
+    expect(payload[0].key).toBe('patch-test');
+
+    const root = createMockEl('div', { id: 'app' });
+    const sidebar = createMockEl('aside', { id: 'sidebar-v2' });
+    const navHeader = createMockEl('div', { className: 'hl_nav-header' });
+    const nav = createMockEl('nav');
+    const askAi = createMockEl('a', { id: 'sb_ask-ai', style: { order: '9' } });
+    const convLink = createMockEl('a', { id: 'sb_conversations', attrs: { href: '' }, style: { order: '2' } });
+    const convTitle = createMockEl('span', { className: 'nav-title', textContent: 'Conversations' });
+    convLink.appendChild(convTitle);
+    nav.appendChild(askAi);
+    nav.appendChild(convLink);
+    navHeader.appendChild(nav);
+    sidebar.appendChild(navHeader);
+    root.appendChild(sidebar);
+
+    const body = createMockEl('body');
+    body.appendChild(root);
+    const head = createMockEl('head');
+    const html = createMockEl('html');
+    html.appendChild(head);
+    html.appendChild(body);
+
+    const allById = (id: string): MockEl | null => {
+      if (html.id === id) return html;
+      return html.querySelector('#' + id);
+    };
+
+    const mockDoc = {
+      documentElement: html,
+      head,
+      body,
+      getElementById: allById,
+      createElement: (tag: string) => createMockEl(tag),
+      querySelector: (sel: string) => html.querySelector(sel),
+      querySelectorAll: (sel: string) => html.querySelectorAll(sel),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+
+    const mockWindow: Record<string, unknown> = {
+      location: { pathname: '/v2/location/LOC_1/dashboard', hostname: 'app.ad-ios.com', search: '' },
+      innerWidth: 1280,
+      innerHeight: 800,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      getComputedStyle: () => ({ backgroundColor: 'rgb(0, 0, 0)', color: 'rgb(255, 255, 255)' }),
+      console: { group: () => {}, log: () => {}, table: () => {}, groupEnd: () => {}, warn: () => {} },
+    };
+
+    const mockHistory = { pushState: () => {}, replaceState: () => {} };
+    const mockStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+    class MockMutationObserver {
+      observe() {}
+      disconnect() {}
+    }
+
+    const out = compileTheme(cfg, { compact: false });
+    new Function(
+      'window', 'document', 'history', 'localStorage', 'sessionStorage', 'MutationObserver', 'console',
+      out.js
+    )(mockWindow, mockDoc, mockHistory, mockStorage, mockStorage, MockMutationObserver, mockWindow.console);
+
+    const ctrl = mockWindow.__ADIOS_THEME_CONTROLLER__ as {
+      register: (list: unknown[], opts?: { replace?: boolean; sourceId?: string }) => void;
+      evaluate: () => void;
+    };
+
+    // 1. Initial patch applied
+    expect(nav.style.display).toBe('flex');
+    expect(nav.style.flexDirection).toBe('column');
+    expect(convLink.style.display).toBe('none');
+    expect(convTitle.textContent).toBe('Team Inbox');
+    expect(askAi.style.order).toBe('-1');
+
+    // 2. Revert visibility & label back to defaultLabel
+    convItem.visible = true;
+    convItem.label = convItem.defaultLabel;
+    ctrl.register(buildRuntimeThemePayload([cfg]));
+    expect(convLink.style.display).toBe('');
+    expect(convTitle.textContent).toBe('Conversations');
+
+    // 3. Switch to topbar -> restores nav display/flexDirection and unmatched sibling order
+    cfg.layout.navMode = 'topbar';
+    ctrl.register(buildRuntimeThemePayload([cfg]));
+    expect(nav.style.display).toBe('');
+    expect(nav.style.flexDirection).toBe('');
+    expect(askAi.style.order).toBe('9');
+
+    // 4. Navigate to unthemed location -> restores convLink original inline order '2'
+    (mockWindow.location as { pathname: string }).pathname = '/v2/location/OTHER_LOC/dashboard';
+    ctrl.evaluate();
+    expect(convLink.style.order).toBe('2');
+    expect(convTitle.textContent).toBe('Conversations');
+
+    // 5. Detached element during restoreAll must not throw
+    (mockWindow.location as { pathname: string }).pathname = '/v2/location/LOC_1/dashboard';
+    cfg.layout.navMode = 'sidebar';
+    ctrl.register(buildRuntimeThemePayload([cfg]));
+    convLink.isConnected = false;
+    (mockWindow.location as { pathname: string }).pathname = '/v2/location/OTHER_LOC/dashboard';
+    expect(() => ctrl.evaluate()).not.toThrow();
   });
 });
