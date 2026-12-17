@@ -43,18 +43,22 @@ Builder SPA (src/components/, src/state/themeStore.ts)
 
 ### Runtime Controller (`compileJs.ts`)
 
-- Registers one or more theme payloads into a single global: `window.__ADIOS_THEME_CONTROLLER__`.
+- Registers one or more theme payloads into a single global: `window.__ADIOS_THEME_CONTROLLER__` (`register`, `evaluate`, `diagnose`, `destroy`).
+- **Source-scoped `register(list, { replace?, sourceId? })`**:
+  - `replace: true` replaces all registered themes (used by live preview updates and tests).
+  - `sourceId` replaces only that source bucket (passed automatically by `compileHostedScript()` using the hosted `slug`, so multiple separate hosted `<script>` loaders coexist while re-running the same script replaces its own themes).
+  - Calling `register(list)` without options merges by theme `key` into the default bucket for backwards compatibility.
 - **Targeting & precedence**:
   - Detects context (`location` + `locationId`, `login`, or `agency`) via `window.AppUtils.RouteHelper` / `window.location.pathname` and `window.AppUtils.Utilities.getCurrentLocation()`.
   - Optional hostname restriction (`targeting.restrictToDomain`).
   - `targeting.mode === 'single'` (exact `locationId` match) takes precedence over `targeting.mode === 'all'` base themes.
 - **Attributes set on `<html>`**: `data-ag-theme`, `data-ag-scope`, `data-ag-topbar`, `data-ghl-location-id`, and `data-ag-privacy`.
-- **DOM injections** (all marked `data-custom-injected="true"` and removed by `cleanupInjected()`):
+- **Reversible DOM patching (`PatchManager`)**: Records original inline styles (`display`, `flex-direction`, `order`) and `.nav-title` `textContent` before first write (preserving GHL's existing inline `order` values), restoring them when menu items revert, `navMode` toggles to `topbar`, themes switch, routes become unthemed, or `destroy()` runs.
+- **DOM injections & `FlyoutManager`** (all marked `data-custom-injected="true"` and torn down cleanly):
   - `#adios-welcome-banner` (dashboard greeting/clock/quick-links)
   - `#adios-privacy-eye` (header PII blur toggle)
-  - `#adios-hover-flyout` (sidebar hover sub-route menu)
-  - Sidebar menu patches (`applyMenuPatches`: visibility, flex `order`, label overrides via `GHL_MENU_ID_MAP`).
-- **SPA lifecycle**: Hooks `history.pushState`, `popstate`, `AppUtils.StoreEvents`, and a `MutationObserver` (currently on `#app`, debounced 180 ms — target for narrowing in Issue #5).
+  - `#adios-hover-flyout` (lifecycle-managed `FlyoutManager`: matches `GHL_MENU_ID_MAP` IDs before `href`, `160ms` hover-bridge delay, `Escape`/click-outside dismissal, viewport clamping in sidebar & topbar modes, full listener teardown on disable/cleanup)
+- **SPA lifecycle & teardown**: Hooks `history.pushState`/`replaceState`, `popstate`, `routeLoaded`, `routeChangeEvent`, and `AppUtils.StoreEvents`. Splits cheap synchronous `applyAttributes()` from debounced/idle `patchDom()`. Uses a narrowed `MutationObserver` on `#sidebar-v2` and `.hl_header` (with a self-disconnecting `#app` mount fallback and an `isPatching` self-mutation guard). `destroy()` disconnects observers, cancels timers, restores `history` hooks and event listeners, tears down injected nodes + patched DOM, clears `data-ag-*`/`data-ghl-location-id`, and deletes `window.__ADIOS_THEME_CONTROLLER__`.
 - **Diagnostics**: `window.__ADIOS_THEME_CONTROLLER__.diagnose()` (or `?adios_debug=1`) waits/retries up to 10 s for `#sidebar-v2` nav links to mount, then returns a 20-part selector match table and logs context, active theme, `AppUtils` presence, and computed colors.
 
 ### Hosted Script & Loaders (`compileHostedJs.ts`)
@@ -89,6 +93,8 @@ Builder SPA (src/components/, src/state/themeStore.ts)
 
 ## 5. Preview Architecture & Remaining Gap
 
-- [`IframePortal.tsx`](../src/components/preview/IframePortal.tsx) renders the 5 captured Classic GHL HTML fixtures (`fixtures/classic/{dashboard,conversations,contacts,opportunities,calendars}.html`) verbatim inside `#app > .pmd-app--panel-flat > .pmd-app__side-dock-main-surface`, paired with [`ghlBaseline.css`](../src/components/preview/ghlBaseline.css) (mimicking GHL default sidebar/header/Tailwind/HighRise rules with zero `--ag-*` tokens) and the exact **production** CSS from `compileThemeCss()`.
+- [`IframePortal.tsx`](../src/components/preview/IframePortal.tsx) renders the 5 captured Classic GHL HTML fixtures (`fixtures/classic/{dashboard,conversations,contacts,opportunities,calendars}.html`) verbatim inside `#app > .pmd-app--panel-flat > .pmd-app__side-dock-main-surface`, paired with [`ghlBaseline.css`](../src/components/preview/ghlBaseline.css) (mimicking GHL default sidebar/header/Tailwind/HighRise rules with zero `--ag-*` tokens), the exact **production** CSS from `compileThemeCss()`, and the exact **compiled runtime JS** from `compileThemeJs()`.
+- A minimal `AppUtils` shim on `iframe.contentWindow` (`RouteHelper`, `Utilities`, `Storage`) bridges preview route switches and privacy state without any preview-mode fork in `compileJs.ts`. Live theme edits update via `controller.register(payload, { replace: true })` (zero iframe reloads) and `controller.destroy()` cleans up on unmount.
 - Empty `src=""` images from sanitized fixtures receive inline SVG data-URI placeholders at load time without editing fixture files on disk.
-- **Remaining gap**: Static HTML fixtures do not yet execute the compiled runtime JS controller (Welcome Banner, Hover Flyouts, Menu Editor DOM patches), `/login` and `/agency` have no captured fixtures yet, and automated Playwright computed-style assertions (Task B Step 3) are queued next.
+- Automated Playwright Chromium tests (`npm run test:e2e`, [`tests/e2e/`](../tests/e2e/)) verify real `getComputedStyle()` across all 5 Classic fixtures plus live runtime behaviors (Welcome Banner, `PatchManager` restore, `FlyoutManager`, Privacy Eye, and controller lifecycle).
+- **Remaining gap**: `/login` and `/agency` have no captured fixtures yet, and `opportunityCard` / `conversationsOutbound` remain `UNVERIFIED` until captured from a live sub-account with deals/messages.

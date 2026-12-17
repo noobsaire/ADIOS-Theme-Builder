@@ -4,9 +4,9 @@ A React + TypeScript white-label theme studio for **GoHighLevel (GHL)** that com
 
 ## Stack & Layout
 
-- **Builder UI**: React 19, Vite 6, TypeScript 5, Zustand 5, Tailwind CSS v4 (builder UI only), Vitest 3.
+- **Builder UI**: React 19, Vite 6, TypeScript 5, Zustand 5, Tailwind CSS v4 (builder UI only), Vitest 3, Playwright (Chromium E2E).
 - **Core Engine (`src/engine/`)**: Framework-agnostic TypeScript compiler (no React imports) — schema, templates, OKLAB/WCAG color math, centralized GHL selector registry (`ghlSelectors.ts`), and CSS/JS/hosted compilers.
-- **Live Preview (`src/components/preview/`)**: Portal-mounted same-origin iframe (`IframePortal`, `GhlSimulator`, 7 screens).
+- **Live Preview (`src/components/preview/`)**: Same-origin iframe (`IframePortal`) rendering 5 verbatim Classic GHL HTML fixtures (`fixtures/classic/`) with `ghlBaseline.css`, live production CSS, and the compiled production JS runtime via an `AppUtils` shim.
 - **Hosting Server (`server/index.mjs`)**: Lightweight Node HTTP server serving the built SPA, Basic-Auth-protected `/api/scripts` publish endpoints, and public CORS-enabled `/scripts/*.js|css` assets for GHL.
 
 ## Quick Start
@@ -15,10 +15,12 @@ A React + TypeScript white-label theme studio for **GoHighLevel (GHL)** that com
 
 ```bash
 npm install
-npm run dev         # Start local Vite dev server
-npm run typecheck   # tsc --noEmit
-npm test            # vitest run
-npm run build       # tsc --noEmit && vite build
+npx playwright install chromium  # One-time browser binary for E2E tests
+npm run dev                      # Start local Vite dev server
+npm run typecheck                # tsc --noEmit
+npm test                         # vitest run
+npm run test:e2e                 # Playwright Chromium computed-style + runtime tests
+npm run build                    # tsc --noEmit && vite build
 ```
 
 ## Exporting & Installing in GoHighLevel

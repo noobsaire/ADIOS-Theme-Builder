@@ -18,18 +18,21 @@ Quick reference for current architecture, live GoHighLevel (GHL) ground-truth fi
   - Removed dead `svg` / `.sidebar-image-icon` nav icon rules and added `<i>` custom-link tile handling in [`src/engine/compileCss.ts`](../src/engine/compileCss.ts).
   - Deleted `detectLayout()` and `data-ag-layout` from runtime JS, store, and preview components; updated `diagnose()` to wait/retry up to 10 s for `#sidebar-v2` nav links.
 
-- **Task B (Issue #1 — Steps 1–2 complete, Step 3 pending)**:
+- **Task B (Issue #1 — Complete)**:
   - **Step 1**: Removed `mode` (`'production' | 'preview'`) and synthetic `preview` selectors from [`src/engine/ghlSelectors.ts`](../src/engine/ghlSelectors.ts), [`src/engine/compileCss.ts`](../src/engine/compileCss.ts), [`src/engine/index.ts`](../src/engine/index.ts), and all callers.
   - **Step 2**: Replaced synthetic React simulator screens (`GhlSimulator.tsx`, `simulatorBase.css`, `screens/*`) with fixture-based rendering in [`IframePortal.tsx`](../src/components/preview/IframePortal.tsx) against the 5 verbatim Classic fixtures (`dashboard`, `conversations`, `contacts`, `opportunities`, `calendars`) + [`ghlBaseline.css`](../src/components/preview/ghlBaseline.css) + runtime SVG placeholder `<img>` injection; deleted the redirected `fixtures/classic/settings-profile.html` duplicate.
-  - **Preview vs production gap**: Preview now runs 100% production CSS against real Classic GHL HTML, but does not yet execute runtime JS injections (Welcome Banner, Hover Flyouts, Menu Editor reorder/rename/hide) or preview uncaptured routes (`/login`, `/agency`), and `opportunityCard` / `conversationsOutbound` remain `UNVERIFIED` (absent from captured fixtures).
+  - **Step 3**: Wired the exact compiled production runtime JS into [`IframePortal.tsx`](../src/components/preview/IframePortal.tsx) via a minimal `AppUtils` shim (`RouteHelper`, `Utilities`, `Storage`) and added Playwright Chromium suites ([`tests/e2e/computed-styles.spec.ts`](../tests/e2e/computed-styles.spec.ts) and [`tests/e2e/runtime-behaviors.spec.ts`](../tests/e2e/runtime-behaviors.spec.ts)) run via `npm run test:e2e`.
+- **Runtime Hardening & Lifecycle (Issue #5 — Complete)**:
+  - Added `PatchManager` in [`src/engine/compileJs.ts`](../src/engine/compileJs.ts) recording original inline styles (`display`, `flex-direction`, `order`) and `.nav-title` text before first mutation, restoring them cleanly on revert, `topbar` toggle, theme switch, unthemed routes, or `destroy()`.
+  - Replaced `attachFlyouts()` with lifecycle-managed `FlyoutManager` (matches `GHL_MENU_ID_MAP` IDs before `href`, `160ms` hover-bridge delay, `Escape`/click-outside dismissal, full listener/popup teardown on disable, sidebar + topbar viewport clamping).
+  - Narrowed `MutationObserver` to `#sidebar-v2` + `.hl_header` with a self-disconnecting `#app` mount fallback and `isPatching` self-mutation guard, split `applyAttributes()` vs debounced/idle `patchDom()`, added `destroy()` teardown, and implemented source-scoped / `{ replace: true }` `register()` semantics (with `compileHostedScript()` passing `sourceId: slug`).
+  - **Remaining preview vs production gap**: Preview now executes 100% production CSS + compiled runtime JS on all 5 Classic fixtures; only uncaptured routes (`/login`, `/agency`) and `UNVERIFIED` selectors (`opportunityCard`, `conversationsOutbound`) remain outside fixture coverage.
 
 ## Top Priorities (See [`docs/ROADMAP.md`](ROADMAP.md))
 
-1. **Computed-style fixture tests** (Issue #1 — Task B Step 3) — Playwright (Chromium) `npm run test:e2e` suite verifying computed styles on Classic fixtures with production CSS.
-2. **Selector health UI & remaining captures** (Issue #2) — capture `/login`, active Opportunities deal cards, and open Conversations outbound bubbles; surface `diagnose()` in a builder UI health panel.
-3. **Deduplicate multi-theme CSS** (Issue #3) — split shared structural CSS from per-theme `--ag-*` token blocks.
-4. **Fix hosted caching & CSS duplication** (Issue #4) — replace per-minute `?v=` cache-busting with content-hashed immutable assets and a single CSS source of truth.
-5. **Narrow `MutationObserver` & split `evaluate()`** (Issue #5) — observe `#sidebar-v2` / `.hl_header` instead of all of `#app`.
+1. **Selector health UI & remaining captures** (Issue #2) — capture `/login`, active Opportunities deal cards, and open Conversations outbound bubbles; surface `diagnose()` in a builder UI health panel.
+2. **Deduplicate multi-theme CSS** (Issue #3) — split shared structural CSS from per-theme `--ag-*` token blocks.
+3. **Fix hosted caching & CSS duplication** (Issue #4) — replace per-minute `?v=` cache-busting with content-hashed immutable assets and a single CSS source of truth.
 
 ## Reference Map
 

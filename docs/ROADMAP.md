@@ -6,11 +6,11 @@ Prioritized engineering backlog aligned with [`AGENTS.md`](../AGENTS.md) Section
 
 | Priority | Known Issue | Status | Primary Files |
 | --- | --- | --- | --- |
-| **P1** | #1 Fixture-based production preview | **Steps 1–2 done** (production-only CSS + Classic fixture preview with GHL baseline); Step 3 Playwright computed-style tests next | `src/components/preview/`, `fixtures/classic/` |
+| **P1** | #1 Fixture-based production preview | **Done** (production-only CSS + Classic fixture preview + compiled runtime in iframe + Playwright `test:e2e` suite) | `src/components/preview/`, `fixtures/classic/`, `tests/e2e/` |
 | **P2** | #2 Selector cleanup & `diagnose()` health UI | **Phase 2 done** (restructured to `shell`/`surfaces`, pruned dead/New-UI selectors, async `diagnose()`); UI health panel & unverified surface captures pending | `src/engine/ghlSelectors.ts`, `src/components/` |
 | **P3** | #3 Split shared structural CSS from per-theme tokens | Planned | `src/engine/compileCss.ts` |
 | **P4** | #4 Content-hashed immutable assets & single CSS source | Planned | `src/engine/compileHostedJs.ts`, `server/index.mjs` |
-| **P5** | #5 Narrow `MutationObserver` & split `evaluate()` | Planned | `src/engine/compileJs.ts` |
+| **P5** | #5 Narrow `MutationObserver`, PatchManager, Flyouts & lifecycle | **Done** (`PatchManager` restore, `FlyoutManager`, narrowed `#sidebar-v2`/`.hl_header` observer, `destroy()`, source-scoped `register()`) | `src/engine/compileJs.ts`, `src/engine/compileHostedJs.ts` |
 | **P6** | #6 Fix `detectLayout()` Classic-as-modern misclassification | **Done** (`detectLayout()` and `data-ag-layout` deleted; Classic shell only) | `src/engine/compileJs.ts`, `src/components/preview/` |
 | **P7** | #7 Documentation refresh | **Done** (`README.md`, `docs/STATUS.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`) | `README.md`, `docs/` |
 
@@ -23,8 +23,7 @@ Prioritized engineering backlog aligned with [`AGENTS.md`](../AGENTS.md) Section
   - Captured and sanitized Classic-shell GHL fixtures in [`fixtures/classic/`](../fixtures/classic/) (`dashboard`, `conversations`, `contacts`, `opportunities`, `calendars`; removed redirected `settings-profile.html` duplicate).
   - **Task B Step 1**: Removed `mode: 'production' | 'preview'` and `preview` selector chains from [`src/engine/ghlSelectors.ts`](../src/engine/ghlSelectors.ts), [`src/engine/compileCss.ts`](../src/engine/compileCss.ts), [`src/engine/index.ts`](../src/engine/index.ts), and all callers — compiler now emits production CSS unconditionally.
   - **Task B Step 2**: Migrated [`IframePortal.tsx`](../src/components/preview/IframePortal.tsx) and [`PreviewWorkspace.tsx`](../src/components/preview/PreviewWorkspace.tsx) to render the 5 verbatim Classic fixtures inside `#app > .pmd-app--panel-flat > .pmd-app__side-dock-main-surface` with [`ghlBaseline.css`](../src/components/preview/ghlBaseline.css) (mimicking GHL default sidebar/header/Tailwind/HighRise specificity fights without `--ag-*` tokens) and load-time SVG placeholder `src` injection for empty `<img>` tags. Deleted superseded React simulator screens.
-- **Next** (Task B Step 3 — Classic shell only; New UI is out of scope for now):
-  1. Add Playwright (Chromium) computed-style tests (`npm run test:e2e`) against the fixtures + compiled production CSS asserting sidebar background, nav text color, active nav item, card surface (`.hr-card`), primary button, canvas on `.pmd-app__side-dock-main-surface`, and non-leakage onto modals / `.hr-wrapper-container` outside the canvas.
+  - **Task B Step 3**: Executed compiled production runtime inside [`IframePortal.tsx`](../src/components/preview/IframePortal.tsx) via an `AppUtils` shim and added Playwright (Chromium) `npm run test:e2e` suites ([`tests/e2e/computed-styles.spec.ts`](../tests/e2e/computed-styles.spec.ts), [`tests/e2e/runtime-behaviors.spec.ts`](../tests/e2e/runtime-behaviors.spec.ts)) asserting computed styles, non-leakage, and live runtime behaviors across all 5 Classic fixtures.
 
 ### P2 — Selector Audit Cleanup & Health Panel (Issue #2)
 - **Done**:
@@ -43,9 +42,8 @@ Prioritized engineering backlog aligned with [`AGENTS.md`](../AGENTS.md) Section
 - Version hosted assets in `server/index.mjs` and `compileHostedJs.ts` by **content hash** (`Cache-Control: public, max-age=31536000, immutable`), replacing the per-minute `Math.floor(Date.now() / 60000)` query cache-buster.
 - Keep the stable loader entry lightweight and ETag-revalidated, with a small critical token block separable from the full stylesheet.
 
-### P5 — Narrow `MutationObserver` & Split `evaluate()` (Issue #5)
-- Replace the whole-`#app` `MutationObserver` in `src/engine/compileJs.ts` with targeted observation on `#sidebar-v2` and `.hl_header`.
-- Split `evaluate()` into cheap route/location attribute updates (triggered on `pushState`/`popstate`/`routeChangeEvent`) vs debounced DOM patching (`requestIdleCallback` where supported).
+### P5 — Narrow `MutationObserver`, PatchManager, Flyouts & Lifecycle (Issue #5) — Done
+- **Resolution**: Added reversible `PatchManager` (restores original inline styles & `.nav-title` text), lifecycle-managed `FlyoutManager` (`GHL_MENU_ID_MAP` matching, hover-bridge delay, `Escape`/click-outside dismissal, viewport clamping, teardown on disable), narrowed `MutationObserver` to `#sidebar-v2` and `.hl_header` with self-disconnecting `#app` mount fallback + `isPatching` guard, split `applyAttributes()` vs debounced/idle `patchDom()`, added `destroy()` teardown, and implemented source-scoped / `{ replace: true }` `register()` semantics (`compileHostedScript()` passes `sourceId: slug`).
 
 ### P6 — Remove `detectLayout()` Misclassification (Issue #6) — Done
 - **Resolution**: Deleted `detectLayout()` and `data-ag-layout` from `src/engine/compileJs.ts`, removed the Classic/New UI toggle and `ghlLayout` state from the store and preview components (no CSS consumed `data-ag-layout`, and New UI is out of scope for now). See [`diagnostics/SUMMARY.md`](../diagnostics/SUMMARY.md) for the original misclassification evidence.
@@ -60,11 +58,11 @@ Every change touching `src/engine/` or `src/components/preview/` must satisfy [`
 - No GHL selectors added outside `src/engine/ghlSelectors.ts`.
 - Report compact production payload delta against the `a71cb7d` baseline:
 
-| Metric | Baseline (`a71cb7d`) | Current (Task B Steps 1–2) | Goal |
+| Metric | Baseline (`a71cb7d`) | Current (Runtime Lifecycle + E2E) | Goal |
 | --- | --- | --- | --- |
 | Single-theme CSS (compact) | `~43 KB` | `23.0 KB` (`23,028 B`) | Reduce |
-| CSS rules | `79` | `74` | Reduce |
+| CSS rules (`{` blocks) | `79` | `77` | Reduce |
 | `!important` declarations | `137` | `139` | Reduce |
 | `:has()` selectors | `26` | `27` | Reduce / guard |
-| Hosted JS | `~35 KB` | `56.5 KB` (`57,808 B`, includes inline CSS) | Reduce (Issue #4) |
-| 5-theme bundle | `~245 KB` | `147.4 KB` total (`106.9 KB` CSS) | Reduce (Issue #3) |
+| Hosted JS | `~35 KB` | `69.9 KB` (`69,879 B`, includes inline CSS + PatchManager/FlyoutManager/lifecycle) | Reduce (Issue #4) |
+| 5-theme bundle | `~245 KB` | `162.9 KB` total (`109.4 KB` CSS + `53.5 KB` JS) | Reduce (Issue #3) |
