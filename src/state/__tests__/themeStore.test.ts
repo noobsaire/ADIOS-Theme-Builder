@@ -75,8 +75,9 @@ describe('themeStore', () => {
     store.getState().setOpenSection('opportunities');
     expect(store.getState().previewRoute).toBe('opportunities');
 
+    // Login has no captured fixture yet, so opening it preserves the current fixture route
     store.getState().setOpenSection('login');
-    expect(store.getState().previewRoute).toBe('login');
+    expect(store.getState().previewRoute).toBe('opportunities');
 
     store.getState().setOpenSection('welcome');
     expect(store.getState().previewRoute).toBe('dashboard');

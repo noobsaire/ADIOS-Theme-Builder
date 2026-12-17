@@ -121,7 +121,7 @@ export function compileHostedScript(
       ? compileThemeCss(
           resolvedThemes[0],
           computeThemeTokens(resolvedThemes[0]),
-          { mode: 'production', compact }
+          { compact }
         )
       : compileBundleCss(resolvedThemes, { compact });
 

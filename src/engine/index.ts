@@ -20,13 +20,12 @@ function byteSize(str: string): number {
 
 export function compileTheme(
   config: ThemeConfig,
-  options?: { mode?: 'production' | 'preview'; compact?: boolean }
+  options?: { compact?: boolean }
 ): CompileResult {
-  const mode = options?.mode ?? 'production';
   const compact = options?.compact ?? false;
   const tokens = computeThemeTokens(config);
-  const css = compileThemeCss(config, tokens, { mode, compact });
-  const js = mode === 'production' ? compileThemeJs(config, { compact }) : '';
+  const css = compileThemeCss(config, tokens, { compact });
+  const js = compileThemeJs(config, { compact });
 
   return {
     css,

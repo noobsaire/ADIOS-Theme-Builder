@@ -28,15 +28,15 @@ const DIAGNOSTICS_CAPTURES = import.meta.glob<{
 });
 
 describe('GHL selector registry', () => {
-  it('defines shell, surfaces, and preview selector chains with zero New-UI-only selectors', () => {
+  it('defines shell and surfaces selector chains with zero preview or New-UI-only selectors', () => {
     expect(GHL_SELECTORS.sidebar.shell.length).toBeGreaterThan(0);
-    expect(GHL_SELECTORS.sidebar.preview.length).toBeGreaterThan(0);
     expect(GHL_SELECTORS.cardSurface.surfaces.length).toBeGreaterThan(0);
     expect(GHL_SELECTORS.piiTargets.shell.length).toBeGreaterThan(0);
     expect(GHL_SELECTORS.piiTargets.surfaces.length).toBeGreaterThan(0);
     expect(Object.keys(GHL_FLYOUT_SUBROUTES).length).toBeGreaterThanOrEqual(6);
 
     for (const entry of Object.values(GHL_SELECTORS)) {
+      expect('preview' in entry).toBe(false);
       const prod = [...entry.shell, ...entry.surfaces];
       expect(prod.length).toBeGreaterThan(0);
       for (const sel of prod) {
@@ -113,7 +113,7 @@ describe('single-theme compiler', () => {
   it('scopes all production CSS under html[data-ag-theme="<id>"] and emits OKLAB @supports fallback', () => {
     const cfg = createDefaultThemeConfig();
     cfg.id = 'ad-ios-base';
-    const out = compileTheme(cfg, { mode: 'production', compact: false });
+    const out = compileTheme(cfg, { compact: false });
 
     expect(out.css).toContain('html[data-ag-theme="ad-ios-base"]');
     expect(out.css).toContain('@supports (background: linear-gradient(in oklab, white, black))');
@@ -131,11 +131,11 @@ describe('single-theme compiler', () => {
       code: '.custom-card { border-radius: 20px; }',
       scopeToTheme: true,
     };
-    const scopedOut = compileTheme(cfg, { mode: 'production' });
+    const scopedOut = compileTheme(cfg);
     expect(scopedOut.css).toContain('html[data-ag-theme="clinic-pro"] {\n  .custom-card { border-radius: 20px; }\n}');
 
     cfg.customCss.scopeToTheme = false;
-    const globalOut = compileTheme(cfg, { mode: 'production' });
+    const globalOut = compileTheme(cfg);
     expect(globalOut.css).toContain('/* Global Custom CSS Override');
     expect(globalOut.css).toContain('.custom-card { border-radius: 20px; }');
     expect(globalOut.css).not.toContain('html[data-ag-theme="clinic-pro"] {\n  .custom-card');
@@ -147,8 +147,8 @@ describe('single-theme compiler', () => {
     cfg.welcomeBanner.subtitle = `Line 1\nLine 2 </script> {agency}`;
     cfg.login.headline = `Sign in to "O'Connor" <script>alert(1)</script>`;
 
-    const formatted = compileTheme(cfg, { mode: 'production', compact: false });
-    const compact = compileTheme(cfg, { mode: 'production', compact: true });
+    const formatted = compileTheme(cfg, { compact: false });
+    const compact = compileTheme(cfg, { compact: true });
 
     expect(formatted.js).not.toContain('</script>');
     expect(compact.js).not.toContain('</script>');
@@ -204,12 +204,17 @@ describe('multi-theme bundle compiler', () => {
     expect(() => new Function(bundle.js)).not.toThrow();
   });
 
-  it('produces preview-mode CSS using semantic data-ghl-part selectors', () => {
+  it('compiles production GHL selectors unconditionally without synthetic data-ghl-part selectors', () => {
     const cfg = createDefaultThemeConfig();
     const tokens = computeThemeTokens(cfg);
-    const out = compileTheme(cfg, { mode: 'preview' });
-    expect(out.css).toContain('[data-ghl-part="sidebar"]');
+    const out = compileTheme(cfg);
+    expect(out.css).toContain('#sidebar-v2');
+    expect(out.css).toContain('.hr-card');
+    expect(out.css).toContain('.hr-button--primary');
+    expect(out.css).toContain('.pmd-app__side-dock-main-surface');
     expect(out.css).toContain(tokens.primary);
+    expect(out.css).not.toContain('data-ghl-part');
+    expect(out.js.length).toBeGreaterThan(0);
   });
 });
 
@@ -292,7 +297,7 @@ describe('GHL v2 layout fixes and AppUtils SPA integration', () => {
     const cfg = createDefaultThemeConfig();
     cfg.id = 'light-sidebar-test';
     cfg.palette.sidebarBg = '#FFFFFF';
-    const out = compileTheme(cfg, { mode: 'production', compact: false });
+    const out = compileTheme(cfg, { compact: false });
 
     expect(out.css).toContain('.nav-title');
     expect(out.css).toContain('var(--ag-sidebar-text)');
@@ -310,7 +315,7 @@ describe('GHL v2 layout fixes and AppUtils SPA integration', () => {
     const cfg = createDefaultThemeConfig();
     cfg.id = 'dark-sidebar-test';
     cfg.palette.sidebarBg = '#0F172A';
-    const out = compileTheme(cfg, { mode: 'production', compact: false });
+    const out = compileTheme(cfg, { compact: false });
 
     expect(out.css).toContain('brightness(0) invert(1)');
     expect(out.css).toContain('#location-switcher-sidbar-v2');
@@ -321,7 +326,7 @@ describe('GHL v2 layout fixes and AppUtils SPA integration', () => {
     const cfg = createDefaultThemeConfig();
     cfg.id = 'topbar-test';
     cfg.layout.navMode = 'topbar';
-    const out = compileTheme(cfg, { mode: 'production', compact: false });
+    const out = compileTheme(cfg, { compact: false });
 
     expect(out.css).toContain('.hl_nav-header > nav');
     expect(out.css).toContain('flex-direction: row !important');
@@ -333,8 +338,8 @@ describe('GHL v2 layout fixes and AppUtils SPA integration', () => {
   it('integrates official GHL AppUtils lifecycle, routing, storage, location tagging, and safe DOM injection', () => {
     const cfg = createDefaultThemeConfig();
     cfg.id = 'apputils-test';
-    const formatted = compileTheme(cfg, { mode: 'production', compact: false });
-    const compact = compileTheme(cfg, { mode: 'production', compact: true });
+    const formatted = compileTheme(cfg, { compact: false });
+    const compact = compileTheme(cfg, { compact: true });
 
     expect(formatted.js).toContain("window.addEventListener('routeLoaded'");
     expect(formatted.js).toContain("window.addEventListener('routeChangeEvent'");
@@ -372,7 +377,7 @@ describe('GHL v2 layout fixes and AppUtils SPA integration', () => {
 
     const cfg = createDefaultThemeConfig();
     cfg.id = 'classic-surfaces-test';
-    const out = compileTheme(cfg, { mode: 'production', compact: false });
+    const out = compileTheme(cfg, { compact: false });
 
     expect(out.css).toContain('--app-shell-page: var(--ag-canvas-bg)');
     expect(out.css).toContain('--app-shell-surface: var(--ag-surface-bg)');
@@ -402,8 +407,8 @@ describe('GHL v2 layout fixes and AppUtils SPA integration', () => {
     const cfg = createDefaultThemeConfig();
     cfg.id = 'tiles-and-banner-test';
     cfg.menuStyle.iconStyle = 'tiles';
-    const out = compileTheme(cfg, { mode: 'production', compact: false });
-    const compact = compileTheme(cfg, { mode: 'production', compact: true });
+    const out = compileTheme(cfg, { compact: false });
+    const compact = compileTheme(cfg, { compact: true });
     const hosted = compileHostedScript([cfg], { slug: 'tiles-and-banner-test', compact: true });
 
     expect(out.css).toContain('background: var(--ag-primary) !important');
@@ -435,7 +440,7 @@ describe('GHL v2 layout fixes and AppUtils SPA integration', () => {
     try {
       const cfg = createDefaultThemeConfig();
       cfg.id = 'diagnose-wait-test';
-      const out = compileTheme(cfg, { mode: 'production', compact: false });
+      const out = compileTheme(cfg, { compact: false });
 
       let hasLinks = false;
       const attrs = new Map<string, string>();

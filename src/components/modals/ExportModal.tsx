@@ -147,7 +147,7 @@ export function ExportModal({
     if (exportMode === 'bundle') {
       return compileThemeBundle(activeBundleThemes, { compact });
     }
-    return compileTheme(config, { mode: 'production', compact });
+    return compileTheme(config, { compact });
   }, [exportMode, activeBundleThemes, config, compact]);
 
   const hosted = useMemo(() => {

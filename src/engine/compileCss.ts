@@ -3,7 +3,6 @@ import { GHL_MENU_ID_MAP, scopeSelectors } from './ghlSelectors';
 import { FONT_OPTIONS, slugifyThemeId, type ThemeConfig } from './schema';
 
 export interface CompileCssOptions {
-  mode: 'production' | 'preview';
   compact?: boolean;
 }
 
@@ -33,8 +32,7 @@ function buildGradientSpacePreamble(): string {
 
 function buildSingleThemeCssBlock(
   config: ThemeConfig,
-  tokens: ThemeTokens,
-  mode: 'production' | 'preview'
+  tokens: ThemeTokens
 ): string {
   const themeKey = slugifyThemeId(config.id || config.name, 'adios-theme');
   const root = `html[data-ag-theme="${themeKey}"]`;
@@ -112,7 +110,7 @@ ${root} {
 
   // 2. Typography & Canvas
   sections.push(`${root} body,
-${scopeSelectors(root, 'dashboardMain', mode)} {
+${scopeSelectors(root, 'dashboardMain')} {
   font-family: var(--ag-font-family);
   background-color: var(--ag-canvas-bg) !important;
   color: var(--ag-text-primary);
@@ -124,32 +122,32 @@ ${scopeSelectors(root, 'dashboardMain', mode)} {
       ? 'var(--ag-on-primary)'
       : 'var(--ag-sidebar-active-text)';
 
-  sections.push(`${scopeSelectors(root, 'sidebar', mode)} {
+  sections.push(`${scopeSelectors(root, 'sidebar')} {
   background: var(--ag-sidebar-bg) !important;
   color: var(--ag-sidebar-text) !important;
   border-color: var(--ag-sidebar-border) !important;
   transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
 }
 
-${scopeSelectors(root, 'navItem', mode)} {
+${scopeSelectors(root, 'navItem')} {
   color: var(--ag-sidebar-text) !important;
   opacity: 1 !important;
   border-radius: var(--ag-radius-control) !important;
   transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
 }
 
-${scopeSelectors(root, 'navItemText', mode)} {
+${scopeSelectors(root, 'navItemText')} {
   color: var(--ag-sidebar-text) !important;
   opacity: 1 !important;
 }
 
-${scopeSelectors(root, 'navItem', mode, ':hover')} {
+${scopeSelectors(root, 'navItem', ':hover')} {
   background: var(--ag-sidebar-hover) !important;
   color: var(--ag-sidebar-active-text) !important;
 }
 
-${scopeSelectors(root, 'navItem', mode, ':hover .nav-title')},
-${scopeSelectors(root, 'navItem', mode, ':hover span:not([class*="badge"]):not([class*="beta"]):not([class*="tag"]):not([class*="bg-"])')} {
+${scopeSelectors(root, 'navItem', ':hover .nav-title')},
+${scopeSelectors(root, 'navItem', ':hover span:not([class*="badge"]):not([class*="beta"]):not([class*="tag"]):not([class*="bg-"])')} {
   color: var(--ag-sidebar-active-text) !important;
 }`);
 
@@ -163,18 +161,18 @@ ${scopeSelectors(root, 'navItem', mode, ':hover span:not([class*="badge"]):not([
     activeIndicatorRules = `background: var(--ag-brand-gradient) !important;\n  color: var(--ag-on-primary) !important;\n  box-shadow: 0 6px 18px -4px ${hexToRgba(tokens.primary, 0.5)} !important;\n  font-weight: 600;`;
   }
 
-  sections.push(`${scopeSelectors(root, 'navItemActive', mode)} {
+  sections.push(`${scopeSelectors(root, 'navItemActive')} {
   ${activeIndicatorRules}
 }
 
-${scopeSelectors(root, 'navItemActive', mode, ' .nav-title')},
-${scopeSelectors(root, 'navItemActive', mode, ' span:not([class*="badge"]):not([class*="beta"]):not([class*="tag"]):not([class*="bg-"])')} {
+${scopeSelectors(root, 'navItemActive', ' .nav-title')},
+${scopeSelectors(root, 'navItemActive', ' span:not([class*="badge"]):not([class*="beta"]):not([class*="tag"]):not([class*="bg-"])')} {
   color: ${activeTextVar} !important;
   opacity: 1 !important;
 }`);
 
-  // 3b. Production Sidebar Icons & Switcher/Search Controls
-  if (mode === 'production') {
+  // 3b. Sidebar Icons & Switcher/Search Controls
+  {
     const imgBaseFilter = tokens.sidebarIsDark
       ? 'brightness(0) invert(1) opacity(0.84)'
       : 'brightness(0) saturate(100%) opacity(0.76)';
@@ -255,7 +253,7 @@ ${root} #sidebar-v2 nav a span:has(> i) {
 
 ${root} #sidebar-v2 nav a:has(> img) > img,
 ${root} #sidebar-v2 nav a:has(> img):hover > img,
-${scopeSelectors(root, 'navItemActive', mode, ' img')} {
+${scopeSelectors(root, 'navItemActive', ' img')} {
   filter: brightness(0) invert(1) !important;
   background: transparent !important;
   box-shadow: none !important;
@@ -263,7 +261,7 @@ ${scopeSelectors(root, 'navItemActive', mode, ' img')} {
 
 ${root} #sidebar-v2 nav a i,
 ${root} #sidebar-v2 nav a:hover i,
-${scopeSelectors(root, 'navItemActive', mode, ' i')} {
+${scopeSelectors(root, 'navItemActive', ' i')} {
   color: #FFFFFF !important;
   opacity: 1 !important;
 }
@@ -314,7 +312,7 @@ ${root} #sidebar-v2 nav a:hover i {
   opacity: 1;
 }
 
-${scopeSelectors(root, 'navItemActive', mode, ' i')} {
+${scopeSelectors(root, 'navItemActive', ' i')} {
   color: ${activeTextVar} !important;
   opacity: 1;
 }
@@ -328,13 +326,13 @@ ${root} #sidebar-v2 nav a:hover img {
   filter: ${imgHoverFilter} !important;
 }
 
-${scopeSelectors(root, 'navItemActive', mode, ' img')} {
+${scopeSelectors(root, 'navItemActive', ' img')} {
   filter: ${imgActiveFilter} !important;
 }
 
 ${iconStyleOverrideRules}
 
-${scopeSelectors(root, 'sidebarControls', mode)} {
+${scopeSelectors(root, 'sidebarControls')} {
   background: ${controlBg} !important;
   color: var(--ag-sidebar-text) !important;
   border: 1px solid var(--ag-sidebar-border) !important;
@@ -342,7 +340,7 @@ ${scopeSelectors(root, 'sidebarControls', mode)} {
   transition: background-color 150ms ease, border-color 150ms ease;
 }
 
-${scopeSelectors(root, 'sidebarControls', mode, ':hover')} {
+${scopeSelectors(root, 'sidebarControls', ':hover')} {
   background: ${controlHoverBg} !important;
 }
 
@@ -408,25 +406,27 @@ ${root} #sidebar-v2 .v2-collapse svg {
   }
 
   // 4. Top Header & Cards
-  sections.push(`${scopeSelectors(root, 'topHeader', mode)} {
+  sections.push(`${scopeSelectors(root, 'topHeader')} {
   background: var(--ag-surface-bg) !important;
   color: var(--ag-text-primary);
   border-bottom: 1px solid var(--ag-surface-border) !important;
   backdrop-filter: var(--ag-surface-backdrop);
 }
 
-${scopeSelectors(root, 'cardSurface', mode)} {
+${scopeSelectors(root, 'cardSurface')} {
   background: var(--ag-surface-bg) !important;
   border: 1px solid var(--ag-surface-border) !important;
   border-radius: var(--ag-radius-card) !important;
   box-shadow: var(--ag-surface-shadow) !important;
   backdrop-filter: var(--ag-surface-backdrop);
   transition: box-shadow 180ms ease, border-color 180ms ease, transform 180ms ease;
-}${
-    mode === 'production'
-      ? `\n\n${root} .grid-stack-item-content:has(> .hr-card) {\n  background: transparent !important;\n  border: none !important;\n  box-shadow: none !important;\n}`
-      : ''
-  }`);
+}
+
+${root} .grid-stack-item-content:has(> .hr-card) {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}`);
 
   // 5. Primary Buttons
   let btnRules = `background: var(--ag-btn-bg) !important;\n  color: var(--ag-btn-text) !important;\n  border: 1px solid transparent !important;`;
@@ -443,21 +443,27 @@ ${scopeSelectors(root, 'cardSurface', mode)} {
       ? 'var(--ag-btn-bg)'
       : 'var(--ag-btn-text)';
 
-  sections.push(`${scopeSelectors(root, 'primaryButton', mode)} {
+  sections.push(`${scopeSelectors(root, 'primaryButton')} {
   ${btnRules}
   border-radius: var(--ag-radius-control) !important;
   transition: filter 150ms ease, transform 150ms ease, box-shadow 150ms ease;
 }
-${scopeSelectors(root, 'primaryButton', mode, ':hover')} {
+${scopeSelectors(root, 'primaryButton', ':hover')} {
   filter: brightness(1.06);
-}${
-    mode === 'production'
-      ? `\n${root} .hr-button--primary-type .hr-button__border,\n${root} .hr-button--primary-type .hr-button__state-border,\n${root} .hr-button--primary .hr-button__border,\n${root} .hr-button--primary .hr-button__state-border {\n  border-color: transparent !important;\n}\n${root} .hr-button--primary-type .hr-button__content,\n${root} .hr-button--primary .hr-button__content {\n  color: ${btnTextColorVar} !important;\n}`
-      : ''
-  }`);
+}
+${root} .hr-button--primary-type .hr-button__border,
+${root} .hr-button--primary-type .hr-button__state-border,
+${root} .hr-button--primary .hr-button__border,
+${root} .hr-button--primary .hr-button__state-border {
+  border-color: transparent !important;
+}
+${root} .hr-button--primary-type .hr-button__content,
+${root} .hr-button--primary .hr-button__content {
+  color: ${btnTextColorVar} !important;
+}`);
 
   // 6. Conversations Outbound Bubble
-  sections.push(`${scopeSelectors(root, 'conversationsOutbound', mode)} {
+  sections.push(`${scopeSelectors(root, 'conversationsOutbound')} {
   background: var(--ag-brand-gradient) !important;
   color: var(--ag-on-primary) !important;
   border-radius: var(--ag-radius-card) !important;
@@ -484,20 +490,19 @@ ${scopeSelectors(root, 'primaryButton', mode, ':hover')} {
           ? `background: ${hexToRgba(tokens.primary, 0.04)} !important;\n  border: 1px solid ${hexToRgba(tokens.primary, 0.16)} !important;`
           : `border: 1px solid var(--ag-surface-border) !important;`;
 
-    const progressiveStageRules =
-      mode === 'production' && config.opportunities.progressiveStageColors
-        ? [1, 2, 3, 4, 5]
-            .map(
-              (idx) =>
-                `${root} .crm-opportunities-board > .stage-column-transition:nth-child(5n+${idx}) .crm-opportunities-stage-header,\n${root} .opportunities-scroll > div:nth-child(5n+${idx}) .stage-header {\n  border-top: 3px solid var(--ag-stage-${idx}) !important;\n}`
-            )
-            .join('\n')
-        : '';
+    const progressiveStageRules = config.opportunities.progressiveStageColors
+      ? [1, 2, 3, 4, 5]
+          .map(
+            (idx) =>
+              `${root} .crm-opportunities-board > .stage-column-transition:nth-child(5n+${idx}) .crm-opportunities-stage-header,\n${root} .opportunities-scroll > div:nth-child(5n+${idx}) .stage-header {\n  border-top: 3px solid var(--ag-stage-${idx}) !important;\n}`
+          )
+          .join('\n')
+      : '';
 
-    sections.push(`${scopeSelectors(root, 'opportunityStageHeader', mode)} {
+    sections.push(`${scopeSelectors(root, 'opportunityStageHeader')} {
   ${headerStyle}
 }
-${scopeSelectors(root, 'opportunityCard', mode)} {
+${scopeSelectors(root, 'opportunityCard')} {
   border-radius: var(--ag-radius-card) !important;
   ${cardStyle}
 }${progressiveStageRules ? `\n${progressiveStageRules}` : ''}`);
@@ -505,23 +510,23 @@ ${scopeSelectors(root, 'opportunityCard', mode)} {
 
   // 8. Login Page
   if (config.login.enabled) {
-    sections.push(`${scopeSelectors(root, 'loginRoot', mode)} {
+    sections.push(`${scopeSelectors(root, 'loginRoot')} {
   background: var(--ag-login-gradient) !important;
 }
-${scopeSelectors(root, 'loginCard', mode)} {
+${scopeSelectors(root, 'loginCard')} {
   border-radius: var(--ag-radius-card) !important;
   box-shadow: 0 24px 54px -18px rgba(15, 23, 42, 0.35) !important;
 }
 ${
   config.login.hideFooter
-    ? `${scopeSelectors(root, 'loginFooter', mode)} { display: none !important; }`
+    ? `${scopeSelectors(root, 'loginFooter')} { display: none !important; }`
     : ''
 }`);
   }
 
   // 9. Privacy Eye PII Blur
   if (config.buttonsPrivacy.privacyEyeEnabled) {
-    sections.push(`${scopeSelectors(`${root}[data-ag-privacy="on"]`, 'piiTargets', mode)} {
+    sections.push(`${scopeSelectors(`${root}[data-ag-privacy="on"]`, 'piiTargets')} {
   filter: blur(6px) !important;
   user-select: none !important;
   transition: filter 180ms ease;
@@ -535,12 +540,12 @@ ${
   100% { background-position: 180% 0; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  ${scopeSelectors(root, 'primaryButton', mode)},
-  ${scopeSelectors(root, 'navItemActive', mode)} {
+  ${scopeSelectors(root, 'primaryButton')},
+  ${scopeSelectors(root, 'navItemActive')} {
     position: relative;
     overflow: hidden;
   }
-  ${scopeSelectors(root, 'primaryButton', mode, '::after')} {
+  ${scopeSelectors(root, 'primaryButton', '::after')} {
     content: "";
     position: absolute;
     inset: 0;
@@ -552,8 +557,8 @@ ${
 }`);
   }
 
-  // 11. Top-Bar Mode (Production)
-  if (mode === 'production' && config.layout.navMode === 'topbar') {
+  // 11. Top-Bar Mode
+  if (config.layout.navMode === 'topbar') {
     sections.push(`${root}[data-ag-topbar="true"] #sidebar-v2 {
   position: fixed !important;
   top: 0 !important;
@@ -648,26 +653,27 @@ ${root}[data-ag-topbar="true"] .hl_header {
 export function compileThemeCss(
   config: ThemeConfig,
   tokens: ThemeTokens,
-  options: CompileCssOptions
+  options?: CompileCssOptions
 ): string {
   const font = getFont(config.fontId);
-  const header =
-    options.mode === 'production'
-      ? `/* ==========================================================================\n * AD-IOS Theme Builder — Custom CSS\n * Theme: ${config.name} | Scope: ${
-          config.targeting.mode === 'single'
-            ? `Single Sub-Account (${config.targeting.locationId || 'UNSET'})`
-            : 'All Sub-Accounts'
-        }\n * Install: GHL Agency -> Settings -> Company -> White Label -> Custom CSS\n * ========================================================================== */`
-      : '';
+  const header = `/* ==========================================================================
+ * AD-IOS Theme Builder — Custom CSS
+ * Theme: ${config.name} | Scope: ${
+    config.targeting.mode === 'single'
+      ? `Single Sub-Account (${config.targeting.locationId || 'UNSET'})`
+      : 'All Sub-Accounts'
+  }
+ * Install: GHL Agency -> Settings -> Company -> White Label -> Custom CSS
+ * ========================================================================== */`;
 
-  const fontImport = options.mode === 'production' ? `@import url('${font.googleUrl}');` : '';
-  const body = buildSingleThemeCssBlock(config, tokens, options.mode);
+  const fontImport = `@import url('${font.googleUrl}');`;
+  const body = buildSingleThemeCssBlock(config, tokens);
 
   const combined = [header, fontImport, buildGradientSpacePreamble(), body]
     .filter(Boolean)
     .join('\n\n');
 
-  return options.compact ? compactCss(combined) : combined;
+  return options?.compact ? compactCss(combined) : combined;
 }
 
 export function compileBundleCss(
@@ -687,7 +693,7 @@ export function compileBundleCss(
 
   const blocks = uniqueThemes.map((theme) => {
     const tokens = computeThemeTokens(theme);
-    return buildSingleThemeCssBlock(theme, tokens, 'production');
+    return buildSingleThemeCssBlock(theme, tokens);
   });
 
   const combined = [header, fontImports, buildGradientSpacePreamble(), ...blocks]

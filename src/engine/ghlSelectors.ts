@@ -25,7 +25,6 @@ export interface GhlSelectorEntry {
   description: string;
   shell: readonly string[];
   surfaces: readonly string[];
-  preview: readonly string[];
 }
 
 export const GHL_SELECTORS: Record<GhlPartKey, GhlSelectorEntry> = {
@@ -40,7 +39,6 @@ export const GHL_SELECTORS: Record<GhlPartKey, GhlSelectorEntry> = {
       '#sidebar-v2 .hl_nav-settings',
     ],
     surfaces: [],
-    preview: ['[data-ghl-part="sidebar"]'],
   },
   sidebarNavList: {
     label: 'Sidebar Nav List',
@@ -51,7 +49,6 @@ export const GHL_SELECTORS: Record<GhlPartKey, GhlSelectorEntry> = {
       '.hl_nav-header nav',
     ],
     surfaces: [],
-    preview: ['[data-ghl-part="sidebar-nav"]'],
   },
   sidebarControls: {
     label: 'Sidebar Switcher & Search',
@@ -62,7 +59,6 @@ export const GHL_SELECTORS: Record<GhlPartKey, GhlSelectorEntry> = {
       '#sidebar-v2 #quickActions',
     ],
     surfaces: [],
-    preview: ['[data-ghl-part="sidebar-controls"]'],
   },
   navItem: {
     label: 'Navigation Item',
@@ -72,7 +68,6 @@ export const GHL_SELECTORS: Record<GhlPartKey, GhlSelectorEntry> = {
       '#sidebar-v2 .hl_nav-settings nav a',
     ],
     surfaces: [],
-    preview: ['[data-ghl-part="nav-item"]'],
   },
   navItemActive: {
     label: 'Active Nav Item',
@@ -82,7 +77,6 @@ export const GHL_SELECTORS: Record<GhlPartKey, GhlSelectorEntry> = {
       '#sidebar-v2 a.active',
     ],
     surfaces: [],
-    preview: ['[data-ghl-part="nav-item"][data-active="true"]'],
   },
   navItemText: {
     label: 'Navigation Item Text',
@@ -94,7 +88,6 @@ export const GHL_SELECTORS: Record<GhlPartKey, GhlSelectorEntry> = {
       '#sidebar-v2 .nav-title',
     ],
     surfaces: [],
-    preview: ['[data-ghl-part="nav-item"] [data-ghl-part="nav-label"]'],
   },
   navIcon: {
     label: 'Navigation Icon',
@@ -104,28 +97,24 @@ export const GHL_SELECTORS: Record<GhlPartKey, GhlSelectorEntry> = {
       '#sidebar-v2 nav a img',
     ],
     surfaces: [],
-    preview: ['[data-ghl-part="nav-icon"]'],
   },
   topHeader: {
     label: 'Top Header Bar',
     description: 'Global GHL top bar holding route title and quick utility buttons.',
     shell: ['.hl_header', 'header.hl_header'],
     surfaces: [],
-    preview: ['[data-ghl-part="header"]'],
   },
   headerActions: {
     label: 'Header Utility Actions',
     description: 'Right-hand icon cluster where the Privacy Eye toggle mounts.',
     shell: ['.hl_header--controls', '.hl_header .hl_header--picker'],
     surfaces: [],
-    preview: ['[data-ghl-part="header-actions"]'],
   },
   dashboardMain: {
     label: 'Dashboard Canvas',
     description: 'Primary page background and dashboard grid container.',
     shell: ['.pmd-app__side-dock-main-surface'],
     surfaces: ['#location-dashboard'],
-    preview: ['[data-ghl-part="canvas"]'],
   },
   cardSurface: {
     label: 'Dashboard & KPI Cards',
@@ -137,7 +126,6 @@ export const GHL_SELECTORS: Record<GhlPartKey, GhlSelectorEntry> = {
       '.chart-container.hr-card',
       '.custom-chart-container.hr-card',
     ],
-    preview: ['[data-ghl-part="card"]'],
   },
   opportunitiesBoard: {
     label: 'Opportunities Board',
@@ -149,7 +137,6 @@ export const GHL_SELECTORS: Record<GhlPartKey, GhlSelectorEntry> = {
       '.stage-scrollable-container',
       '#OpportunitiesList',
     ],
-    preview: ['[data-ghl-part="opp-board"]'],
   },
   opportunityStageHeader: {
     label: 'Pipeline Stage Header',
@@ -159,7 +146,6 @@ export const GHL_SELECTORS: Record<GhlPartKey, GhlSelectorEntry> = {
       '.crm-opportunities-stage-header',
       '.opportunitiesCard.stageHeaderBg',
     ],
-    preview: ['[data-ghl-part="opp-stage-header"]'],
   },
   opportunityCard: {
     label: 'Opportunity Deal Card',
@@ -173,7 +159,6 @@ export const GHL_SELECTORS: Record<GhlPartKey, GhlSelectorEntry> = {
       '.hl_opportunity-card',
       '.opportunity-card',
     ],
-    preview: ['[data-ghl-part="opp-card"]'],
   },
   conversationsOutbound: {
     label: 'Outbound Message Bubble',
@@ -185,7 +170,6 @@ export const GHL_SELECTORS: Record<GhlPartKey, GhlSelectorEntry> = {
       '.messages-single.--outbound',
       '.hl_conversations--message-outbound',
     ],
-    preview: ['[data-ghl-part="msg-outbound"]'],
   },
   primaryButton: {
     label: 'Primary CTA Buttons',
@@ -196,7 +180,6 @@ export const GHL_SELECTORS: Record<GhlPartKey, GhlSelectorEntry> = {
       '.hr-button--primary-type',
       '.hr-button--primary',
     ],
-    preview: ['[data-ghl-part="btn-primary"]'],
   },
   loginRoot: {
     label: 'Login Page Canvas',
@@ -208,7 +191,6 @@ export const GHL_SELECTORS: Record<GhlPartKey, GhlSelectorEntry> = {
       'section.hl_login',
     ],
     surfaces: [],
-    preview: ['[data-ghl-part="login-root"]'],
   },
   loginCard: {
     label: 'Login Form Card',
@@ -220,7 +202,6 @@ export const GHL_SELECTORS: Record<GhlPartKey, GhlSelectorEntry> = {
       '.hl_login-card',
     ],
     surfaces: [],
-    preview: ['[data-ghl-part="login-card"]'],
   },
   loginFooter: {
     label: 'Login Powered-By Footer',
@@ -232,14 +213,12 @@ export const GHL_SELECTORS: Record<GhlPartKey, GhlSelectorEntry> = {
       '.foot-note',
     ],
     surfaces: [],
-    preview: ['[data-ghl-part="login-footer"]'],
   },
   piiTargets: {
     label: 'Privacy-Sensitive PII',
     description: 'Contact names, emails, phones, and monetary figures blurred by the Privacy Eye.',
     shell: ['#location-switcher-sidbar-v2 .hl_switcher-loc-name'],
     surfaces: ['.crm-opportunities-stage-value'],
-    preview: ['[data-ghl-pii="true"]'],
   },
 };
 
@@ -319,21 +298,17 @@ export const GHL_FLYOUT_SUBROUTES: Record<string, readonly FlyoutSubroute[]> = {
   ],
 };
 
-export function getSelectorList(key: GhlPartKey, mode: 'production' | 'preview'): string[] {
+export function getSelectorList(key: GhlPartKey): string[] {
   const entry = GHL_SELECTORS[key];
-  if (mode === 'preview') {
-    return [...entry.preview];
-  }
   return [...entry.shell, ...entry.surfaces];
 }
 
 export function scopeSelectors(
   prefix: string,
   key: GhlPartKey,
-  mode: 'production' | 'preview',
   suffix = ''
 ): string {
-  return getSelectorList(key, mode)
+  return getSelectorList(key)
     .map((sel) => `${prefix} ${sel}${suffix}`)
     .join(',\n');
 }

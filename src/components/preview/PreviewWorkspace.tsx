@@ -1,20 +1,34 @@
+import { useState } from 'react';
 import {
-  Building2,
+  Calendar,
   Crosshair,
+  Eye,
+  EyeOff,
+  Kanban,
   LayoutDashboard,
   Lock,
-  LogIn,
+  MessageSquare,
   Monitor,
   Smartphone,
   Tablet,
+  Users,
 } from 'lucide-react';
 import { slugifyThemeId } from '../../engine';
 import {
   useThemeStore,
+  type PreviewRoute,
   type ViewportMode,
 } from '../../state/themeStore';
-import { IframePortal } from './IframePortal';
-import { GhlSimulator } from './GhlSimulator';
+import { FIXTURE_ROUTES } from './fixtures';
+import { IframePortal, type InspectedPartInfo } from './IframePortal';
+
+const ROUTE_ICONS: Record<PreviewRoute, typeof LayoutDashboard> = {
+  dashboard: LayoutDashboard,
+  conversations: MessageSquare,
+  contacts: Users,
+  opportunities: Kanban,
+  calendars: Calendar,
+};
 
 export function PreviewWorkspace() {
   const config = useThemeStore((s) => s.config);
@@ -25,22 +39,22 @@ export function PreviewWorkspace() {
   const setPreviewRoute = useThemeStore((s) => s.setPreviewRoute);
   const setViewport = useThemeStore((s) => s.setViewport);
   const toggleInspector = useThemeStore((s) => s.toggleInspector);
+  const togglePrivacy = useThemeStore((s) => s.togglePrivacy);
 
-  const activeScreenTab =
-    previewRoute === 'agency' ? 'agency' : previewRoute === 'login' ? 'login' : 'dashboard';
+  const [inspectedPart, setInspectedPart] = useState<InspectedPartInfo | null>(null);
+
+  const activeRouteMeta =
+    FIXTURE_ROUTES.find((r) => r.id === previewRoute) ?? FIXTURE_ROUTES[0];
 
   const displayHost =
     config.brand.domain.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '') ||
     `${slugifyThemeId(config.brand.name, 'your-agency')}.app`;
 
-  const displayPath =
-    previewRoute === 'login'
-      ? '/login'
-      : previewRoute === 'agency'
-        ? '/agency_dashboard'
-        : config.targeting.mode === 'single' && config.targeting.locationId
-          ? `/v2/location/${config.targeting.locationId}/${previewRoute}`
-          : `/${previewRoute}`;
+  const locationSegment =
+    config.targeting.mode === 'single' && config.targeting.locationId
+      ? config.targeting.locationId
+      : 'LOC_PLACEHOLDER';
+  const displayPath = `/v2/location/${locationSegment}${activeRouteMeta.path}`;
 
   const frameWidthClass =
     viewport === 'mobile'
@@ -57,16 +71,11 @@ export function PreviewWorkspace() {
         className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 bg-white/85 backdrop-blur-md border-b border-slate-200/80"
       >
         <div className="flex flex-wrap items-center gap-2">
-          {/* Screen Switcher */}
-          <div className="inline-flex items-center rounded-xl bg-slate-100 p-1 border border-slate-200/70">
-            {(
-              [
-                { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-                { id: 'agency', label: 'Agency', icon: Building2 },
-                { id: 'login', label: 'Login', icon: LogIn },
-              ] as const
-            ).map(({ id, label, icon: Icon }) => {
-              const active = activeScreenTab === id;
+          {/* Fixture Route Switcher */}
+          <div className="inline-flex flex-wrap items-center rounded-xl bg-slate-100 p-1 border border-slate-200/70">
+            {FIXTURE_ROUTES.map(({ id, label }) => {
+              const Icon = ROUTE_ICONS[id];
+              const active = previewRoute === id;
               return (
                 <button
                   key={id}
@@ -87,6 +96,28 @@ export function PreviewWorkspace() {
         </div>
 
         <div className="flex items-center gap-2">
+          {/* Privacy Blur Preview Toggle */}
+          {config.buttonsPrivacy.privacyEyeEnabled && (
+            <button
+              type="button"
+              onClick={togglePrivacy}
+              aria-pressed={privacyActive}
+              title="Toggle Privacy PII Blur (data-ag-privacy)"
+              className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[12px] font-medium border transition-all cursor-pointer ${
+                privacyActive
+                  ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                  : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
+              }`}
+            >
+              {privacyActive ? (
+                <EyeOff className="h-3.5 w-3.5" />
+              ) : (
+                <Eye className="h-3.5 w-3.5" />
+              )}
+              <span className="hidden sm:inline">Privacy</span>
+            </button>
+          )}
+
           {/* Section Inspector */}
           <button
             type="button"
@@ -145,7 +176,7 @@ export function PreviewWorkspace() {
               <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
             </div>
 
-            <div className="flex items-center gap-1.5 rounded-lg bg-white border border-slate-200/80 px-3 py-1 text-[11px] font-medium text-slate-600 max-w-[380px] truncate shadow-2xs">
+            <div className="flex items-center gap-1.5 rounded-lg bg-white border border-slate-200/80 px-3 py-1 text-[11px] font-medium text-slate-600 max-w-[420px] truncate shadow-2xs">
               <Lock className="h-3 w-3 text-emerald-600 shrink-0" />
               <span className="truncate">
                 {displayHost}
@@ -158,16 +189,26 @@ export function PreviewWorkspace() {
             </div>
           </div>
 
-          {/* Zero-Flicker Portal-Mounted Isolated Iframe */}
-          <div className="flex-1 min-h-0 bg-white">
+          {/* Zero-Flicker Fixture-Based Isolated Iframe */}
+          <div className="relative flex-1 min-h-0 bg-white">
             <IframePortal
               config={config}
               previewRoute={previewRoute}
               privacyActive={privacyActive}
               inspectorMode={inspectorMode}
-            >
-              <GhlSimulator />
-            </IframePortal>
+              onNavigate={setPreviewRoute}
+              onInspectPart={setInspectedPart}
+            />
+
+            {inspectorMode && inspectedPart && (
+              <div className="pointer-events-none absolute bottom-3 right-3.5 z-20 flex items-center gap-2 rounded-full bg-slate-900/95 px-3 py-1.5 text-[11px] font-semibold text-slate-50 shadow-lg">
+                <span className="inline-block h-1.5 w-1.5 rounded-full bg-sky-400" />
+                <span>{inspectedPart.label}</span>
+                <span className="font-mono text-[10px] text-slate-300">
+                  {inspectedPart.selector}
+                </span>
+              </div>
+            )}
           </div>
         </div>
       </div>

@@ -18,9 +18,14 @@ Quick reference for current architecture, live GoHighLevel (GHL) ground-truth fi
   - Removed dead `svg` / `.sidebar-image-icon` nav icon rules and added `<i>` custom-link tile handling in [`src/engine/compileCss.ts`](../src/engine/compileCss.ts).
   - Deleted `detectLayout()` and `data-ag-layout` from runtime JS, store, and preview components; updated `diagnose()` to wait/retry up to 10 s for `#sidebar-v2` nav links.
 
+- **Task B (Issue #1 — Steps 1–2 complete, Step 3 pending)**:
+  - **Step 1**: Removed `mode` (`'production' | 'preview'`) and synthetic `preview` selectors from [`src/engine/ghlSelectors.ts`](../src/engine/ghlSelectors.ts), [`src/engine/compileCss.ts`](../src/engine/compileCss.ts), [`src/engine/index.ts`](../src/engine/index.ts), and all callers.
+  - **Step 2**: Replaced synthetic React simulator screens (`GhlSimulator.tsx`, `simulatorBase.css`, `screens/*`) with fixture-based rendering in [`IframePortal.tsx`](../src/components/preview/IframePortal.tsx) against the 5 verbatim Classic fixtures (`dashboard`, `conversations`, `contacts`, `opportunities`, `calendars`) + [`ghlBaseline.css`](../src/components/preview/ghlBaseline.css) + runtime SVG placeholder `<img>` injection; deleted the redirected `fixtures/classic/settings-profile.html` duplicate.
+  - **Preview vs production gap**: Preview now runs 100% production CSS against real Classic GHL HTML, but does not yet execute runtime JS injections (Welcome Banner, Hover Flyouts, Menu Editor reorder/rename/hide) or preview uncaptured routes (`/login`, `/agency`), and `opportunityCard` / `conversationsOutbound` remain `UNVERIFIED` (absent from captured fixtures).
+
 ## Top Priorities (See [`docs/ROADMAP.md`](ROADMAP.md))
 
-1. **Fixture-based production preview** (Issue #1 — Task B) — render production CSS against [`fixtures/classic/`](../fixtures/classic/) with a GHL utility baseline and computed-style tests, retiring `preview` mode.
+1. **Computed-style fixture tests** (Issue #1 — Task B Step 3) — Playwright (Chromium) `npm run test:e2e` suite verifying computed styles on Classic fixtures with production CSS.
 2. **Selector health UI & remaining captures** (Issue #2) — capture `/login`, active Opportunities deal cards, and open Conversations outbound bubbles; surface `diagnose()` in a builder UI health panel.
 3. **Deduplicate multi-theme CSS** (Issue #3) — split shared structural CSS from per-theme `--ag-*` token blocks.
 4. **Fix hosted caching & CSS duplication** (Issue #4) — replace per-minute `?v=` cache-busting with content-hashed immutable assets and a single CSS source of truth.

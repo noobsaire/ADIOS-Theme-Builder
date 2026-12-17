@@ -13,11 +13,9 @@ import {
 export type PreviewRoute =
   | 'dashboard'
   | 'conversations'
-  | 'calendars'
   | 'contacts'
   | 'opportunities'
-  | 'agency'
-  | 'login';
+  | 'calendars';
 
 export type ViewportMode = 'desktop' | 'tablet' | 'mobile';
 
@@ -309,7 +307,6 @@ export function createThemeStore() {
         const nextOpen = state.openSectionId === section ? null : section;
         let nextRoute = state.previewRoute;
         if (nextOpen === 'opportunities') nextRoute = 'opportunities';
-        else if (nextOpen === 'login') nextRoute = 'login';
         else if (nextOpen === 'welcome') nextRoute = 'dashboard';
         return { openSectionId: nextOpen, previewRoute: nextRoute };
       });

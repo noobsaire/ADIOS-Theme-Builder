@@ -6,7 +6,7 @@ Prioritized engineering backlog aligned with [`AGENTS.md`](../AGENTS.md) Section
 
 | Priority | Known Issue | Status | Primary Files |
 | --- | --- | --- | --- |
-| **P1** | #1 Fixture-based production preview | **Phase 1 done** (Classic fixtures captured); simulator migration next (Task B) | `src/components/preview/`, `fixtures/classic/` |
+| **P1** | #1 Fixture-based production preview | **Steps 1–2 done** (production-only CSS + Classic fixture preview with GHL baseline); Step 3 Playwright computed-style tests next | `src/components/preview/`, `fixtures/classic/` |
 | **P2** | #2 Selector cleanup & `diagnose()` health UI | **Phase 2 done** (restructured to `shell`/`surfaces`, pruned dead/New-UI selectors, async `diagnose()`); UI health panel & unverified surface captures pending | `src/engine/ghlSelectors.ts`, `src/components/` |
 | **P3** | #3 Split shared structural CSS from per-theme tokens | Planned | `src/engine/compileCss.ts` |
 | **P4** | #4 Content-hashed immutable assets & single CSS source | Planned | `src/engine/compileHostedJs.ts`, `server/index.mjs` |
@@ -19,11 +19,12 @@ Prioritized engineering backlog aligned with [`AGENTS.md`](../AGENTS.md) Section
 ## Detailed Milestones
 
 ### P1 — Fixture-Based Production Preview (Issue #1)
-- **Done**: Captured and sanitized Classic-shell GHL fixtures in [`fixtures/classic/`](../fixtures/classic/).
-- **Next** (Classic shell only; New UI is out of scope for now):
-  1. Add a lightweight GHL utility CSS baseline replicating specificity fights (`text-white`, HighRise `.hr-card`/`.hr-button`, inline styles).
-  2. Switch `IframePortal` to compile and inject **production** CSS against the captured fixtures (retiring the reduced `preview` selector mode and injecting placeholder `src` for `<img>` at load time).
-  3. Add computed-style Vitest assertions against fixtures for sidebar, header, canvas, cards, and primary buttons.
+- **Done**:
+  - Captured and sanitized Classic-shell GHL fixtures in [`fixtures/classic/`](../fixtures/classic/) (`dashboard`, `conversations`, `contacts`, `opportunities`, `calendars`; removed redirected `settings-profile.html` duplicate).
+  - **Task B Step 1**: Removed `mode: 'production' | 'preview'` and `preview` selector chains from [`src/engine/ghlSelectors.ts`](../src/engine/ghlSelectors.ts), [`src/engine/compileCss.ts`](../src/engine/compileCss.ts), [`src/engine/index.ts`](../src/engine/index.ts), and all callers — compiler now emits production CSS unconditionally.
+  - **Task B Step 2**: Migrated [`IframePortal.tsx`](../src/components/preview/IframePortal.tsx) and [`PreviewWorkspace.tsx`](../src/components/preview/PreviewWorkspace.tsx) to render the 5 verbatim Classic fixtures inside `#app > .pmd-app--panel-flat > .pmd-app__side-dock-main-surface` with [`ghlBaseline.css`](../src/components/preview/ghlBaseline.css) (mimicking GHL default sidebar/header/Tailwind/HighRise specificity fights without `--ag-*` tokens) and load-time SVG placeholder `src` injection for empty `<img>` tags. Deleted superseded React simulator screens.
+- **Next** (Task B Step 3 — Classic shell only; New UI is out of scope for now):
+  1. Add Playwright (Chromium) computed-style tests (`npm run test:e2e`) against the fixtures + compiled production CSS asserting sidebar background, nav text color, active nav item, card surface (`.hr-card`), primary button, canvas on `.pmd-app__side-dock-main-surface`, and non-leakage onto modals / `.hr-wrapper-container` outside the canvas.
 
 ### P2 — Selector Audit Cleanup & Health Panel (Issue #2)
 - **Done**:
@@ -59,11 +60,11 @@ Every change touching `src/engine/` or `src/components/preview/` must satisfy [`
 - No GHL selectors added outside `src/engine/ghlSelectors.ts`.
 - Report compact production payload delta against the `a71cb7d` baseline:
 
-| Metric | Baseline (`a71cb7d`) | Goal |
-| --- | --- | --- |
-| Single-theme CSS (compact) | `~43 KB` | Reduce |
-| CSS rules | `79` | Reduce |
-| `!important` declarations | `137` | Reduce |
-| `:has()` selectors | `26` | Reduce / guard |
-| Hosted JS | `~35 KB` | Reduce |
-| 5-theme bundle | `~245 KB` | Reduce (Issue #3) |
+| Metric | Baseline (`a71cb7d`) | Current (Task B Steps 1–2) | Goal |
+| --- | --- | --- | --- |
+| Single-theme CSS (compact) | `~43 KB` | `23.0 KB` (`23,028 B`) | Reduce |
+| CSS rules | `79` | `74` | Reduce |
+| `!important` declarations | `137` | `139` | Reduce |
+| `:has()` selectors | `26` | `27` | Reduce / guard |
+| Hosted JS | `~35 KB` | `56.5 KB` (`57,808 B`, includes inline CSS) | Reduce (Issue #4) |
+| 5-theme bundle | `~245 KB` | `147.4 KB` total (`106.9 KB` CSS) | Reduce (Issue #3) |

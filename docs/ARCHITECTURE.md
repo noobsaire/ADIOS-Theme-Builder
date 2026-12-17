@@ -7,7 +7,7 @@ Authoritative technical reference for the compiler engine, runtime controller, h
 ```
 Builder SPA (src/components/, src/state/themeStore.ts)
    │
-   ├── Live Preview ──► IframePortal + GhlSimulator (src/components/preview/)
+   ├── Live Preview ──► IframePortal + Classic GHL Fixtures + ghlBaseline.css (src/components/preview/)
    │
    └── Compiler Engine (src/engine/, framework-agnostic, no React imports)
           ├── compileCss.ts       ──► Scoped CSS (html[data-ag-theme="<key>"])
@@ -37,7 +37,7 @@ Builder SPA (src/components/, src/state/themeStore.ts)
 ### CSS Compiler (`compileCss.ts`)
 
 - Emits CSS scoped exclusively under `html[data-ag-theme="<themeKey>"]` so multiple themes can coexist in GHL's single global Custom CSS box without leaking across sub-accounts.
-- Supports `mode: 'production' | 'preview'` and `compact?: boolean`.
+- Compiles production GHL CSS unconditionally (supports `compact?: boolean`; legacy `preview` mode was retired in Task B).
 - Sets `--ag-*` custom properties per theme (`--ag-primary`, `--ag-sidebar-bg`, `--ag-canvas-bg`, `--ag-surface-bg`, `--ag-radius-*`, `--ag-stage-1..5`, etc.).
 - **Known limitation (Issue #3)**: `compileBundleCss()` currently re-emits the full structural CSS per theme (`~43 KB` single theme → `~245 KB` for a 5-theme bundle) instead of emitting shared structural rules once with per-theme token blocks.
 
@@ -87,8 +87,8 @@ Builder SPA (src/components/, src/state/themeStore.ts)
   - **Issue #6 resolved**: `detectLayout()` and `data-ag-layout` were removed (no CSS consumed them, and New UI is out of scope).
   - **Pruning status**: Dead zero-match and New-UI-only selectors have been pruned from `ghlSelectors.ts`; only `login*`, `opportunityCard`, and `conversationsOutbound` remain marked `// UNVERIFIED` pending capture.
 
-## 5. Preview Fidelity Gap
+## 5. Preview Architecture & Remaining Gap
 
-- Today, [`GhlSimulator.tsx`](../src/components/preview/GhlSimulator.tsx) compiles CSS with `mode: 'preview'`, which swaps all GHL selectors for synthetic `[data-ghl-part="..."]` attributes (`~16%` of production CSS size) and renders custom React mock screens.
-- As a result, GHL specificity battles (utility classes like `text-white`, HighRise `.hr-*` rules, inline styles) do not occur in the preview.
-- **Target architecture (Issue #1)**: Render **production** CSS inside the preview iframe against captured, sanitized GHL DOM fixtures ([`fixtures/classic/`](../fixtures/classic/)) plus a lightweight GHL utility baseline stylesheet, backed by automated computed-style tests.
+- [`IframePortal.tsx`](../src/components/preview/IframePortal.tsx) renders the 5 captured Classic GHL HTML fixtures (`fixtures/classic/{dashboard,conversations,contacts,opportunities,calendars}.html`) verbatim inside `#app > .pmd-app--panel-flat > .pmd-app__side-dock-main-surface`, paired with [`ghlBaseline.css`](../src/components/preview/ghlBaseline.css) (mimicking GHL default sidebar/header/Tailwind/HighRise rules with zero `--ag-*` tokens) and the exact **production** CSS from `compileThemeCss()`.
+- Empty `src=""` images from sanitized fixtures receive inline SVG data-URI placeholders at load time without editing fixture files on disk.
+- **Remaining gap**: Static HTML fixtures do not yet execute the compiled runtime JS controller (Welcome Banner, Hover Flyouts, Menu Editor DOM patches), `/login` and `/agency` have no captured fixtures yet, and automated Playwright computed-style assertions (Task B Step 3) are queued next.
