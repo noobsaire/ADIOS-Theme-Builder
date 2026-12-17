@@ -1,0 +1,128 @@
+import { expect, test, type Frame, type Page } from '@playwright/test';
+
+async function getPreviewFrame(page: Page): Promise<Frame> {
+  const iframeEl = page.locator('iframe[title="AD-IOS Live GoHighLevel Preview"]');
+  await expect(iframeEl).toBeVisible();
+  const handle = await iframeEl.elementHandle();
+  const frame = await handle?.contentFrame();
+  if (!frame) throw new Error('Preview iframe contentFrame not available');
+  await frame.waitForSelector('html[data-ag-theme]');
+  await frame.waitForSelector('#sidebar-v2');
+  return frame;
+}
+
+test.describe('Classic GHL fixture computed styles', () => {
+  test('applies production CSS tokens to sidebar, nav text, canvas, and cards without leaking onto modals', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.goto('/');
+    const frame = await getPreviewFrame(page);
+
+    const styles = await frame.evaluate(() => {
+      const resolveColor = (cssValue: string): string => {
+        const probe = document.createElement('div');
+        probe.style.color = cssValue;
+        document.body.appendChild(probe);
+        const computed = getComputedStyle(probe).color;
+        probe.remove();
+        return computed;
+      };
+
+      const html = document.documentElement;
+      const rootStyle = getComputedStyle(html);
+      const sidebar = document.querySelector('#sidebar-v2')!;
+      const navTitle = document.querySelector('#sidebar-v2 nav a .nav-title')!;
+      const activeLink = document.querySelector('#sidebar-v2 nav a.active')!;
+      const canvas = document.querySelector('.pmd-app__side-dock-main-surface')!;
+      const card = document.querySelector('.hr-card');
+      const modalWrapper = document.querySelector(
+        '#send-review-request-modal-container .hr-wrapper-container'
+      );
+
+      return {
+        themeAttr: html.getAttribute('data-ag-theme'),
+        scopeAttr: html.getAttribute('data-ag-scope'),
+        locationAttr: html.getAttribute('data-ghl-location-id'),
+        expectedSidebarBg: resolveColor(rootStyle.getPropertyValue('--ag-sidebar-bg').trim()),
+        actualSidebarBg: getComputedStyle(sidebar).backgroundColor,
+        expectedSidebarText: resolveColor(rootStyle.getPropertyValue('--ag-sidebar-text').trim()),
+        actualNavTitleColor: getComputedStyle(navTitle).color,
+        activeLinkBg: getComputedStyle(activeLink).backgroundColor,
+        activeLinkBgImage: getComputedStyle(activeLink).backgroundImage,
+        expectedCanvasBg: resolveColor(rootStyle.getPropertyValue('--ag-canvas-bg').trim()),
+        actualCanvasBg: getComputedStyle(canvas).backgroundColor,
+        expectedSurfaceBg: resolveColor(rootStyle.getPropertyValue('--ag-surface-bg').trim()),
+        actualCardBg: card ? getComputedStyle(card).backgroundColor : null,
+        expectedCardRadius: rootStyle.getPropertyValue('--ag-radius-card').trim(),
+        actualCardRadius: card ? getComputedStyle(card).borderRadius : null,
+        modalWrapperBg: modalWrapper ? getComputedStyle(modalWrapper).backgroundColor : null,
+      };
+    });
+
+    expect(pageErrors).toEqual([]);
+    expect(styles.themeAttr).toBeTruthy();
+    expect(styles.scopeAttr).toBe('location');
+    expect(styles.locationAttr).toBe('LOC_PREVIEW');
+    expect(styles.actualSidebarBg).toBe(styles.expectedSidebarBg);
+    expect(styles.actualNavTitleColor).toBe(styles.expectedSidebarText);
+    expect(
+      styles.activeLinkBg !== 'rgba(0, 0, 0, 0)' || styles.activeLinkBgImage !== 'none'
+    ).toBe(true);
+    expect(styles.actualCanvasBg).toBe(styles.expectedCanvasBg);
+    expect(styles.actualCardBg).toBe(styles.expectedSurfaceBg);
+    expect(styles.actualCardRadius).toBe(styles.expectedCardRadius);
+    // Non-leakage: modal .hr-wrapper-container must NOT inherit the canvas background
+    expect(styles.modalWrapperBg).not.toBe(styles.expectedCanvasBg);
+  });
+
+  test('renders all 5 Classic fixture routes cleanly and styles Opportunities stage headers & primary buttons', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.goto('/');
+    const frame = await getPreviewFrame(page);
+
+    const toolbar = page.locator('[data-tour-section="preview-toolbar"]');
+    const routes = ['Conversations', 'Contacts', 'Opportunities', 'Calendars', 'Dashboard'];
+
+    for (const label of routes) {
+      await toolbar.getByRole('button', { name: label, exact: true }).click();
+      await frame.waitForSelector('#sidebar-v2');
+
+      const check = await frame.evaluate(() => {
+        const html = document.documentElement;
+        const sidebar = document.querySelector('#sidebar-v2');
+        const primaryBtn = document.querySelector(
+          '.hr-button--primary-type, .hr-button--primary, .n-button--primary-type'
+        );
+        const stageHeader = document.querySelector('.crm-opportunities-stage-header');
+        return {
+          hasTheme: Boolean(html.getAttribute('data-ag-theme')),
+          hasSidebar: Boolean(sidebar),
+          primaryBtnBg: primaryBtn ? getComputedStyle(primaryBtn).backgroundColor : null,
+          primaryBtnBgImg: primaryBtn ? getComputedStyle(primaryBtn).backgroundImage : null,
+          stageHeaderBorderTop: stageHeader ? getComputedStyle(stageHeader).borderTopColor : null,
+        };
+      });
+
+      expect(check.hasTheme, `${label} data-ag-theme`).toBe(true);
+      expect(check.hasSidebar, `${label} #sidebar-v2`).toBe(true);
+
+      if (label === 'Opportunities') {
+        expect(check.stageHeaderBorderTop).toBeTruthy();
+        if (check.primaryBtnBg !== null) {
+          expect(
+            check.primaryBtnBg !== 'rgba(0, 0, 0, 0)' || check.primaryBtnBgImg !== 'none'
+          ).toBe(true);
+        }
+      }
+    }
+
+    expect(pageErrors).toEqual([]);
+  });
+});
