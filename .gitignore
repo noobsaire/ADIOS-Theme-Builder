@@ -1,10 +1,32 @@
-node_modules
-dist
-.vite
+# Dependencies and generated build output
+/node_modules/
+/dist/
+/.vite/
+/coverage/
+*.tsbuildinfo
+
+# Playwright output
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+
+# Local-only workspace data
+/temp/
+/local-ignore/
+/scripts/
+
+# Local environment and tool noise
 *.local
 .DS_Store
 Thumbs.db
 .env
 .env.*
 !.env.example
-scripts/
+
+# Package-manager and runtime logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+lerna-debug.log*

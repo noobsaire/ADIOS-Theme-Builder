@@ -1,0 +1,101 @@
+{
+  "skills": {
+    "deployment-patterns": {
+      "commit": "9e53ecea6400ec3ded1c1dfeaff1a88ed7b50b79",
+      "computedHash": "7dafc004bd160aa57a3b88966ea9b7ed3aafb57b74be7c5d4635cd5cf14f9797",
+      "installMode": "copy",
+      "skillPath": "skills/deployment-patterns/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "docker-patterns": {
+      "commit": "9e53ecea6400ec3ded1c1dfeaff1a88ed7b50b79",
+      "computedHash": "337f3f83dd67896b17c129619dbfdbc0db3c3c54adcb2e519bd9fce90fb49478",
+      "installMode": "copy",
+      "skillPath": "skills/docker-patterns/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "docs-governance": {
+      "commit": "9e53ecea6400ec3ded1c1dfeaff1a88ed7b50b79",
+      "computedHash": "992914b3e554904a4e802c798a6d6cd9cfa0dd893e9a5ae8455bfbdbab3965c3",
+      "installMode": "copy",
+      "skillPath": "skills/docs-governance/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "e2e-testing": {
+      "commit": "9e53ecea6400ec3ded1c1dfeaff1a88ed7b50b79",
+      "computedHash": "1f4884ffd8b0bc8c20a7765c6f9357283f70fdc4e0c3c4a07b8104f1d6249d3e",
+      "installMode": "copy",
+      "skillPath": "skills/e2e-testing/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "ecc-guide": {
+      "commit": "9e53ecea6400ec3ded1c1dfeaff1a88ed7b50b79",
+      "computedHash": "c81769a9d68540c01f0d98ba7b2aaf211ef9dcb5a519b502fd8644c8b24bf4d9",
+      "installMode": "copy",
+      "skillPath": "skills/ecc-guide/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "react-patterns": {
+      "commit": "9e53ecea6400ec3ded1c1dfeaff1a88ed7b50b79",
+      "computedHash": "94cbe8da465b425441563f529cee88f21c5b05ad824fd3b4272d3e9edc326f35",
+      "installMode": "copy",
+      "skillPath": "skills/react-patterns/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "react-testing": {
+      "commit": "9e53ecea6400ec3ded1c1dfeaff1a88ed7b50b79",
+      "computedHash": "714afd851c8c43fe67ee327e28adb5e3b75caf38540abeef05e3ecb6a812c180",
+      "installMode": "copy",
+      "skillPath": "skills/react-testing/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "security-review": {
+      "commit": "9e53ecea6400ec3ded1c1dfeaff1a88ed7b50b79",
+      "computedHash": "5a283b1b0370ec45a9d4e68be4cbc5a94a60130cdb036e66527350a4e4189fca",
+      "installMode": "copy",
+      "skillPath": "skills/security-review/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "tdd-workflow": {
+      "commit": "9e53ecea6400ec3ded1c1dfeaff1a88ed7b50b79",
+      "computedHash": "b5cde94f6a19940d9c49da2f2118c625706a9f39fe822c992455a40e2453d1ea",
+      "installMode": "copy",
+      "skillPath": "skills/tdd-workflow/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "typescript-patterns": {
+      "commit": "9e53ecea6400ec3ded1c1dfeaff1a88ed7b50b79",
+      "computedHash": "d4e9a3bc0578242d37e5c6d0fc8301b78d48879a662b926b601b4a3450236273",
+      "installMode": "copy",
+      "skillPath": "skills/typescript-patterns/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "verification-loop": {
+      "commit": "9e53ecea6400ec3ded1c1dfeaff1a88ed7b50b79",
+      "computedHash": "6baf8f10ac153c686b0afbd2c9029934d077b2bd27d9d07063c99662cf7f7e88",
+      "installMode": "copy",
+      "skillPath": "skills/verification-loop/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "vite-patterns": {
+      "commit": "9e53ecea6400ec3ded1c1dfeaff1a88ed7b50b79",
+      "computedHash": "b0b6fbb9657445c7f0708cb8d185aa735f574a18877aa790bc530942208c8462",
+      "installMode": "copy",
+      "skillPath": "skills/vite-patterns/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
