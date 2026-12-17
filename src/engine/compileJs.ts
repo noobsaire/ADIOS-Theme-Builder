@@ -705,16 +705,31 @@ export function compileBundleJs(
         textRecords = [];
       }
 
+      function pruneDisconnected() {
+        for (var i = styleRecords.length - 1; i >= 0; i--) {
+          if (!styleRecords[i].el || styleRecords[i].el.isConnected === false) {
+            styleRecords.splice(i, 1);
+          }
+        }
+        for (var j = textRecords.length - 1; j >= 0; j--) {
+          if (!textRecords[j].el || textRecords[j].el.isConnected === false) {
+            textRecords.splice(j, 1);
+          }
+        }
+      }
+
       return {
         setStyle: setStyle,
         restoreStyle: restoreStyle,
         setText: setText,
         restoreText: restoreText,
         restoreAll: restoreAll,
+        pruneDisconnected: pruneDisconnected,
       };
     }
 
     function applyMenuPatches(theme, patchManager) {
+      patchManager.pruneDisconnected();
       var navLists = queryAllUnique('sidebarNavList');
       if (!navLists.length) return;
       var isTopbar = theme.layout.navMode === 'topbar';
@@ -1126,6 +1141,13 @@ export function compileBundleJs(
         }
       }
 
+      function drainObservers() {
+        try {
+          if (typeof narrowObserver.takeRecords === 'function') narrowObserver.takeRecords();
+          if (typeof fallbackObserver.takeRecords === 'function') fallbackObserver.takeRecords();
+        } catch (e) {}
+      }
+
       function applyAttributes() {
         if (destroyed) return;
         bindStoreEvents();
@@ -1160,6 +1182,7 @@ export function compileBundleJs(
           flyoutManager.teardown();
           cleanupInjected();
           patchManager.restoreAll();
+          drainObservers();
           activeKey = '';
           syncObservers();
           return;
@@ -1169,6 +1192,7 @@ export function compileBundleJs(
           flyoutManager.teardown();
           cleanupInjected();
           patchManager.restoreAll();
+          drainObservers();
           activeKey = theme.key;
         }
 
@@ -1199,6 +1223,7 @@ export function compileBundleJs(
             }
           }
         } finally {
+          drainObservers();
           isPatching = false;
         }
       }

@@ -1350,4 +1350,147 @@ describe('Controller lifecycle: narrow observer, destroy, and source-scoped regi
     expect(html.getAttribute('data-ghl-location-id')).toBeNull();
     expect(mockWindow.__ADIOS_THEME_CONTROLLER__).toBeUndefined();
   });
+
+  it('drains MutationObserver takeRecords() in patchDom() so self-mutations do not trigger deferred re-runs', () => {
+    const cfg = createDefaultThemeConfig();
+    cfg.id = 'drain-test';
+    cfg.targeting.mode = 'all';
+
+    const html = createMockEl('html');
+    const head = createMockEl('head');
+    const body = createMockEl('body');
+    const app = createMockEl('div', { id: 'app' });
+    const sidebar = createMockEl('aside', { id: 'sidebar-v2' });
+    const header = createMockEl('header', { className: 'hl_header' });
+    const controls = createMockEl('div', { className: 'hl_header--controls' });
+    header.appendChild(controls);
+    app.appendChild(sidebar);
+    app.appendChild(header);
+    body.appendChild(app);
+    html.appendChild(head);
+    html.appendChild(body);
+
+    const mockDoc = {
+      documentElement: html,
+      head,
+      body,
+      getElementById: (id: string) => (html.id === id ? html : html.querySelector('#' + id)),
+      createElement: (tag: string) => createMockEl(tag),
+      querySelector: (sel: string) => html.querySelector(sel),
+      querySelectorAll: (sel: string) => html.querySelectorAll(sel),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+    const mockWindow: Record<string, unknown> = {
+      location: { pathname: '/v2/location/LOC_1/dashboard', hostname: 'app.ad-ios.com', search: '' },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      getComputedStyle: () => ({ backgroundColor: 'rgb(0,0,0)', color: 'rgb(255,255,255)' }),
+      console: { group: () => {}, log: () => {}, table: () => {}, groupEnd: () => {}, warn: () => {} },
+    };
+    const mockHistory = { pushState: () => {}, replaceState: () => {} };
+    const mockStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+
+    let takeRecordsCalls = 0;
+    class DrainTrackingObserver {
+      observe() {}
+      disconnect() {}
+      takeRecords() {
+        takeRecordsCalls++;
+        return [];
+      }
+    }
+
+    const out = compileTheme(cfg, { compact: false });
+    new Function(
+      'window', 'document', 'history', 'localStorage', 'sessionStorage', 'MutationObserver', 'console',
+      out.js
+    )(mockWindow, mockDoc, mockHistory, mockStorage, mockStorage, DrainTrackingObserver, mockWindow.console);
+
+    expect(takeRecordsCalls).toBeGreaterThan(0);
+  });
+
+  it('prunes disconnected nodes from PatchManager on subsequent evaluate() under the same theme key', () => {
+    const cfg = createDefaultThemeConfig();
+    cfg.id = 'prune-test';
+    cfg.targeting.mode = 'all';
+    const convItem = cfg.menuItems.find((m) => m.id === 'conversations')!;
+    convItem.label = 'Renamed Inbox';
+
+    const html = createMockEl('html');
+    const head = createMockEl('head');
+    const body = createMockEl('body');
+    const app = createMockEl('div', { id: 'app' });
+    const sidebar = createMockEl('aside', { id: 'sidebar-v2' });
+    const navHeader = createMockEl('div', { className: 'hl_nav-header' });
+    const nav = createMockEl('nav');
+    const convLink1 = createMockEl('a', { id: 'sb_conversations', attrs: { href: '' }, style: { order: '2' } });
+    const convTitle1 = createMockEl('span', { className: 'nav-title', textContent: 'Conversations' });
+    convLink1.appendChild(convTitle1);
+    nav.appendChild(convLink1);
+    navHeader.appendChild(nav);
+    sidebar.appendChild(navHeader);
+    app.appendChild(sidebar);
+    body.appendChild(app);
+    html.appendChild(head);
+    html.appendChild(body);
+
+    const mockDoc = {
+      documentElement: html,
+      head,
+      body,
+      getElementById: (id: string) => (html.id === id ? html : html.querySelector('#' + id)),
+      createElement: (tag: string) => createMockEl(tag),
+      querySelector: (sel: string) => html.querySelector(sel),
+      querySelectorAll: (sel: string) => html.querySelectorAll(sel),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+    const mockWindow: Record<string, unknown> = {
+      location: { pathname: '/v2/location/LOC_1/dashboard', hostname: 'app.ad-ios.com', search: '' },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      getComputedStyle: () => ({ backgroundColor: 'rgb(0,0,0)', color: 'rgb(255,255,255)' }),
+      console: { group: () => {}, log: () => {}, table: () => {}, groupEnd: () => {}, warn: () => {} },
+    };
+    const mockHistory = { pushState: () => {}, replaceState: () => {} };
+    const mockStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+    class MockMutationObserver {
+      observe() {}
+      disconnect() {}
+      takeRecords() { return []; }
+    }
+
+    const out = compileTheme(cfg, { compact: false });
+    new Function(
+      'window', 'document', 'history', 'localStorage', 'sessionStorage', 'MutationObserver', 'console',
+      out.js
+    )(mockWindow, mockDoc, mockHistory, mockStorage, mockStorage, MockMutationObserver, mockWindow.console);
+
+    const ctrl = mockWindow.__ADIOS_THEME_CONTROLLER__ as {
+      evaluate: () => void;
+      destroy: () => void;
+    };
+    expect(convTitle1.textContent).toBe('Renamed Inbox');
+
+    // Simulate SPA route swap detaching convLink1/convTitle1 and mounting fresh nodes under same activeKey
+    convLink1.remove();
+    convTitle1.isConnected = false;
+    const convLink2 = createMockEl('a', { id: 'sb_conversations', attrs: { href: '' }, style: { order: '5' } });
+    const convTitle2 = createMockEl('span', { className: 'nav-title', textContent: 'Conversations' });
+    convLink2.appendChild(convTitle2);
+    nav.appendChild(convLink2);
+
+    ctrl.evaluate();
+    expect(convTitle2.textContent).toBe('Renamed Inbox');
+
+    // Prove PatchManager dropped its reference to detached convLink1/convTitle1:
+    // even if marked connected again, destroy() must only restore convLink2/convTitle2, not convLink1/convTitle1.
+    convLink1.isConnected = true;
+    convTitle1.isConnected = true;
+    ctrl.destroy();
+    expect(convTitle2.textContent).toBe('Conversations');
+    expect(convLink2.style.order).toBe('5');
+    expect(convTitle1.textContent).toBe('Renamed Inbox');
+  });
 });
