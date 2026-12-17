@@ -126,7 +126,7 @@ export function compileHostedScript(
       : compileBundleCss(resolvedThemes, { compact });
 
   const cssBody = stripFontImports(rawCss);
-  const runtimeJs = compileBundleJs(resolvedThemes, { compact });
+  const runtimeJs = compileBundleJs(resolvedThemes, { compact, sourceId: slug });
 
   const fontUrlsJson = safeJsonLiteral(fontUrls);
   const cssJson = safeJsonLiteral(cssBody);

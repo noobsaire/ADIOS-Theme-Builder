@@ -3,6 +3,7 @@ import { extractLocationId, slugifyThemeId, type ThemeConfig } from './schema';
 
 export interface CompileJsOptions {
   compact?: boolean;
+  sourceId?: string;
 }
 
 function safeSerializeJson(data: unknown): string {
@@ -129,6 +130,9 @@ export function compileBundleJs(
   );
   const flyoutsJson = safeSerializeJson(GHL_FLYOUT_SUBROUTES);
   const menuIdMapJson = safeSerializeJson(GHL_MENU_ID_MAP);
+  const registerOptsJson = options?.sourceId
+    ? safeSerializeJson({ sourceId: options.sourceId })
+    : '';
 
   const script = `/* ==========================================================================
  * AD-IOS Theme Builder — Custom JS Runtime (${themes.length} theme${themes.length === 1 ? '' : 's'})
@@ -1017,36 +1021,121 @@ export function compileBundleJs(
     }
 
     function createController() {
-      var themes = [];
+      var sources = [];
       var activeKey = '';
+      var activeTheme = null;
+      var activeCtx = null;
       var activeLocationId = null;
-      var timer = null;
+      var patchTimer = null;
+      var idleHandle = null;
+      var diagnoseTimer = null;
       var storeEventsBound = false;
       var pendingDiagnosePromise = null;
       var lastDebugSig = '';
+      var destroyed = false;
+      var isPatching = false;
       var patchManager = createPatchManager();
       var flyoutManager = createFlyoutManager();
+      var observedSidebar = null;
+      var observedHeader = null;
+      var fallbackActive = false;
+
+      function getAllThemes() {
+        var flat = [];
+        for (var i = 0; i < sources.length; i++) {
+          var list = sources[i].themes;
+          for (var j = 0; j < list.length; j++) {
+            flat.push(list[j]);
+          }
+        }
+        return flat;
+      }
 
       function bindStoreEvents() {
-        if (storeEventsBound) return;
+        if (storeEventsBound || destroyed) return;
         var utils = getAppUtils();
         if (utils && utils.StoreEvents && typeof utils.StoreEvents.register === 'function') {
           try {
-            utils.StoreEvents.register(['locations', 'sidebarv2'], schedule);
+            utils.StoreEvents.register(['locations', 'sidebarv2'], onRouteEvent);
             storeEventsBound = true;
           } catch (e) {}
         }
       }
 
-      function evaluate() {
+      function cancelScheduledPatch() {
+        if (patchTimer) {
+          clearTimeout(patchTimer);
+          patchTimer = null;
+        }
+        if (idleHandle !== null && typeof window.cancelIdleCallback === 'function') {
+          try { window.cancelIdleCallback(idleHandle); } catch (e) {}
+          idleHandle = null;
+        }
+      }
+
+      var narrowObserver = new MutationObserver(function (mutations) {
+        if (destroyed || isPatching) return;
+        for (var i = 0; i < mutations.length; i++) {
+          if (!isInsideInjectedNode(mutations[i].target)) {
+            schedulePatch();
+            return;
+          }
+        }
+      });
+
+      var fallbackObserver = new MutationObserver(function () {
+        if (destroyed || isPatching) return;
+        var prevSidebar = observedSidebar;
+        var prevHeader = observedHeader;
+        syncObservers();
+        if ((observedSidebar && observedSidebar !== prevSidebar) || (observedHeader && observedHeader !== prevHeader)) {
+          schedulePatch();
+        }
+      });
+
+      function syncObservers() {
+        if (destroyed) return;
+        var nextSidebar = queryFirst('sidebar');
+        var nextHeader = queryFirst('topHeader');
+        var sidebarChanged = nextSidebar !== observedSidebar || (observedSidebar && observedSidebar.isConnected === false);
+        var headerChanged = nextHeader !== observedHeader || (observedHeader && observedHeader.isConnected === false);
+
+        if (sidebarChanged || headerChanged) {
+          narrowObserver.disconnect();
+          observedSidebar = nextSidebar && nextSidebar.isConnected !== false ? nextSidebar : null;
+          observedHeader = nextHeader && nextHeader.isConnected !== false ? nextHeader : null;
+          if (observedSidebar) {
+            narrowObserver.observe(observedSidebar, { childList: true, subtree: true });
+          }
+          if (observedHeader) {
+            narrowObserver.observe(observedHeader, { childList: true, subtree: true });
+          }
+        }
+
+        if (observedSidebar && observedHeader) {
+          if (fallbackActive) {
+            fallbackObserver.disconnect();
+            fallbackActive = false;
+          }
+        } else if (!fallbackActive) {
+          var rootEl = document.getElementById('app') || document.body;
+          if (rootEl) {
+            fallbackObserver.observe(rootEl, { childList: true, subtree: true });
+            fallbackActive = true;
+          }
+        }
+      }
+
+      function applyAttributes() {
+        if (destroyed) return;
         bindStoreEvents();
-        keepHostedStyleLast();
 
         var routePath = getCurrentRoutePath();
-        resolveLocationAsync(routePath, schedule);
-        resolveUserFirstNameAsync(schedule);
+        resolveLocationAsync(routePath, onRouteEvent);
+        resolveUserFirstNameAsync(schedulePatch);
 
         var ctx = detectContext();
+        activeCtx = ctx;
         var html = document.documentElement;
 
         if (ctx.scope === 'location' && ctx.locationId) {
@@ -1059,7 +1148,8 @@ export function compileBundleJs(
           html.removeAttribute('data-ghl-location-id');
         }
 
-        var theme = pickActiveTheme(themes, ctx);
+        var theme = pickActiveTheme(getAllThemes(), ctx);
+        activeTheme = theme;
         var cacheScopeKey = 'adios_active_theme_' + getCacheScopeKey(ctx);
 
         if (!theme) {
@@ -1071,6 +1161,7 @@ export function compileBundleJs(
           cleanupInjected();
           patchManager.restoreAll();
           activeKey = '';
+          syncObservers();
           return;
         }
 
@@ -1086,32 +1177,98 @@ export function compileBundleJs(
         html.setAttribute('data-ag-topbar', theme.layout.navMode === 'topbar' ? 'true' : 'false');
         try { localStorage.setItem(cacheScopeKey, theme.key); } catch (e) {}
 
-        mountPrivacyEye(theme);
-        mountWelcomeBanner(theme, ctx);
-        applyMenuPatches(theme, patchManager);
-        flyoutManager.sync(theme, ctx);
+        syncObservers();
+      }
 
-        if (window.location.search.indexOf('adios_debug=1') !== -1) {
-          var debugSig = ctx.path + '|' + activeKey;
-          if (debugSig !== lastDebugSig) {
-            lastDebugSig = debugSig;
-            controller.diagnose();
+      function patchDom() {
+        if (destroyed) return;
+        isPatching = true;
+        try {
+          keepHostedStyleLast();
+          if (!activeTheme || !activeCtx) return;
+          mountPrivacyEye(activeTheme);
+          mountWelcomeBanner(activeTheme, activeCtx);
+          applyMenuPatches(activeTheme, patchManager);
+          flyoutManager.sync(activeTheme, activeCtx);
+
+          if (window.location.search.indexOf('adios_debug=1') !== -1) {
+            var debugSig = activeCtx.path + '|' + activeKey;
+            if (debugSig !== lastDebugSig) {
+              lastDebugSig = debugSig;
+              controller.diagnose();
+            }
           }
+        } finally {
+          isPatching = false;
         }
       }
 
-      function schedule() {
-        if (timer) clearTimeout(timer);
-        timer = setTimeout(evaluate, 180);
+      function evaluate() {
+        if (destroyed) return;
+        cancelScheduledPatch();
+        applyAttributes();
+        patchDom();
+      }
+
+      function schedulePatch() {
+        if (destroyed) return;
+        cancelScheduledPatch();
+        patchTimer = setTimeout(function () {
+          patchTimer = null;
+          if (destroyed) return;
+          if (typeof window.requestIdleCallback === 'function') {
+            idleHandle = window.requestIdleCallback(function () {
+              idleHandle = null;
+              patchDom();
+            }, { timeout: 200 });
+          } else {
+            patchDom();
+          }
+        }, 120);
+      }
+
+      function onRouteEvent() {
+        if (destroyed) return;
+        applyAttributes();
+        schedulePatch();
       }
 
       var controller = {
-        register: function (list) {
-          list.forEach(function (item) {
-            var idx = themes.findIndex(function (t) { return t.key === item.key; });
-            if (idx >= 0) themes[idx] = item;
-            else themes.push(item);
-          });
+        register: function (list, opts) {
+          if (destroyed) return;
+          var incoming = Array.isArray(list) ? list.slice() : [];
+          if (opts && opts.replace === true) {
+            sources = [{ sourceId: opts.sourceId || '__default__', themes: incoming }];
+          } else if (opts && opts.sourceId) {
+            var replaced = false;
+            for (var i = 0; i < sources.length; i++) {
+              if (sources[i].sourceId === opts.sourceId) {
+                sources[i] = { sourceId: opts.sourceId, themes: incoming };
+                replaced = true;
+                break;
+              }
+            }
+            if (!replaced) {
+              sources.push({ sourceId: opts.sourceId, themes: incoming });
+            }
+          } else {
+            var bucket = null;
+            for (var b = 0; b < sources.length; b++) {
+              if (sources[b].sourceId === '__default__') {
+                bucket = sources[b];
+                break;
+              }
+            }
+            if (!bucket) {
+              bucket = { sourceId: '__default__', themes: [] };
+              sources.push(bucket);
+            }
+            incoming.forEach(function (item) {
+              var idx = bucket.themes.findIndex(function (t) { return t.key === item.key; });
+              if (idx >= 0) bucket.themes[idx] = item;
+              else bucket.themes.push(item);
+            });
+          }
           evaluate();
         },
         evaluate: evaluate,
@@ -1141,7 +1298,7 @@ export function compileBundleJs(
               return { part: key, matchedCount: matched.length, matchedSelector: matched[0] || '(none)' };
             });
             console.group('[AD-IOS Theme Builder Diagnostics]');
-            console.log('Context:', ctx, 'Active Theme:', activeKey || '(none)', 'Registered:', themes.length, 'WaitedMs:', waitedMs, 'TimedOut:', timedOut);
+            console.log('Context:', ctx, 'Active Theme:', activeKey || '(none)', 'Registered:', getAllThemes().length, 'WaitedMs:', waitedMs, 'TimedOut:', timedOut);
             console.log('AppUtils:', appUtilsInfo, 'Computed:', computed);
             console.table(report);
             console.groupEnd();
@@ -1158,6 +1315,12 @@ export function compileBundleJs(
           var pollMs = 200;
           pendingDiagnosePromise = new Promise(function (resolve) {
             function poll() {
+              diagnoseTimer = null;
+              if (destroyed) {
+                pendingDiagnosePromise = null;
+                resolve([]);
+                return;
+              }
               var elapsed = Date.now() - startedAt;
               if (hasSidebarLinks()) {
                 pendingDiagnosePromise = null;
@@ -1169,51 +1332,92 @@ export function compileBundleJs(
                 resolve(runDiagnoseSnapshot(elapsed, true));
                 return;
               }
-              setTimeout(poll, pollMs);
+              diagnoseTimer = setTimeout(poll, pollMs);
             }
-            setTimeout(poll, pollMs);
+            diagnoseTimer = setTimeout(poll, pollMs);
           });
           return pendingDiagnosePromise;
+        },
+        destroy: function () {
+          if (destroyed) return;
+          destroyed = true;
+          cancelScheduledPatch();
+          if (diagnoseTimer) {
+            clearTimeout(diagnoseTimer);
+            diagnoseTimer = null;
+          }
+          narrowObserver.disconnect();
+          fallbackObserver.disconnect();
+          fallbackActive = false;
+          observedSidebar = null;
+          observedHeader = null;
+
+          if (history.pushState === wrappedPush) {
+            history.pushState = origPush;
+          }
+          if (history.replaceState === wrappedReplace) {
+            history.replaceState = origReplace;
+          }
+          window.removeEventListener('popstate', onRouteEvent);
+          window.removeEventListener('routeLoaded', onRouteEvent);
+          window.removeEventListener('routeChangeEvent', onRouteEvent);
+          document.removeEventListener('routeChangeEvent', onRouteEvent);
+          document.removeEventListener('DOMContentLoaded', onDomReady);
+
+          flyoutManager.teardown();
+          cleanupInjected();
+          patchManager.restoreAll();
+
+          var html = document.documentElement;
+          if (html) {
+            html.removeAttribute('data-ag-theme');
+            html.removeAttribute('data-ag-scope');
+            html.removeAttribute('data-ag-topbar');
+            html.removeAttribute('data-ag-privacy');
+            html.removeAttribute('data-ghl-location-id');
+          }
+
+          sources = [];
+          activeKey = '';
+          activeTheme = null;
+          activeCtx = null;
+          activeLocationId = null;
+
+          if (window.__ADIOS_THEME_CONTROLLER__ === controller) {
+            delete window.__ADIOS_THEME_CONTROLLER__;
+          }
         },
       };
 
       var origPush = history.pushState;
-      history.pushState = function () {
+      var wrappedPush = function () {
         var r = origPush.apply(this, arguments);
-        schedule();
+        onRouteEvent();
         return r;
       };
+      history.pushState = wrappedPush;
+
       var origReplace = history.replaceState;
-      history.replaceState = function () {
+      var wrappedReplace = function () {
         var r = origReplace.apply(this, arguments);
-        schedule();
+        onRouteEvent();
         return r;
       };
-      window.addEventListener('popstate', schedule);
-      window.addEventListener('routeLoaded', schedule);
-      window.addEventListener('routeChangeEvent', schedule);
-      document.addEventListener('routeChangeEvent', schedule);
+      history.replaceState = wrappedReplace;
 
-      var observer = new MutationObserver(function (mutations) {
-        for (var i = 0; i < mutations.length; i++) {
-          if (!isInsideInjectedNode(mutations[i].target)) {
-            schedule();
-            return;
-          }
-        }
-      });
+      window.addEventListener('popstate', onRouteEvent);
+      window.addEventListener('routeLoaded', onRouteEvent);
+      window.addEventListener('routeChangeEvent', onRouteEvent);
+      document.addEventListener('routeChangeEvent', onRouteEvent);
 
-      function attachObserver() {
-        var rootEl = document.getElementById('app') || document.body;
-        if (rootEl) {
-          observer.observe(rootEl, { childList: true, subtree: true });
-        }
+      function onDomReady() {
+        syncObservers();
       }
 
       if (document.body) {
-        attachObserver();
+        syncObservers();
       } else {
-        document.addEventListener('DOMContentLoaded', attachObserver);
+        document.addEventListener('DOMContentLoaded', onDomReady);
       }
 
       return controller;
@@ -1222,7 +1426,7 @@ export function compileBundleJs(
     if (!window.__ADIOS_THEME_CONTROLLER__) {
       window.__ADIOS_THEME_CONTROLLER__ = createController();
     }
-    window.__ADIOS_THEME_CONTROLLER__.register(INCOMING_THEMES);
+    window.__ADIOS_THEME_CONTROLLER__.register(INCOMING_THEMES${registerOptsJson ? ', ' + registerOptsJson : ''});
   } catch (err) {
     if (window.console && console.warn) {
       console.warn('[AD-IOS Theme Builder] Runtime notice:', err);

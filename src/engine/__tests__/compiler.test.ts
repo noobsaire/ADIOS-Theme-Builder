@@ -1112,3 +1112,242 @@ describe('FlyoutManager lifecycle and matching', () => {
     }
   });
 });
+
+describe('Controller lifecycle: narrow observer, destroy, and source-scoped register', () => {
+  it('supports Option A register() sourceId coexistence, replace:true, and emits sourceId in compileHostedScript', () => {
+    const base = createDefaultThemeConfig();
+    base.id = 'base-theme';
+    base.targeting.mode = 'all';
+
+    const locA = createDefaultThemeConfig();
+    locA.id = 'loc-a-theme';
+    locA.targeting.mode = 'single';
+    locA.targeting.locationId = 'LOC_A';
+
+    const locB = createDefaultThemeConfig();
+    locB.id = 'loc-b-theme';
+    locB.targeting.mode = 'single';
+    locB.targeting.locationId = 'LOC_B';
+
+    const hosted = compileHostedScript([base], { slug: 'agency-main', compact: false });
+    expect(hosted.hostedJs).toContain('"sourceId":"agency-main"');
+
+    const html = createMockEl('html');
+    const head = createMockEl('head');
+    const body = createMockEl('body');
+    const app = createMockEl('div', { id: 'app' });
+    body.appendChild(app);
+    html.appendChild(head);
+    html.appendChild(body);
+
+    const mockDoc = {
+      documentElement: html,
+      head,
+      body,
+      getElementById: (id: string) => (html.id === id ? html : html.querySelector('#' + id)),
+      createElement: (tag: string) => createMockEl(tag),
+      querySelector: (sel: string) => html.querySelector(sel),
+      querySelectorAll: (sel: string) => html.querySelectorAll(sel),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+    const mockWindow: Record<string, unknown> = {
+      location: { pathname: '/v2/location/LOC_A/dashboard', hostname: 'app.ad-ios.com', search: '' },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      getComputedStyle: () => ({ backgroundColor: 'rgb(0,0,0)', color: 'rgb(255,255,255)' }),
+      console: { group: () => {}, log: () => {}, table: () => {}, groupEnd: () => {}, warn: () => {} },
+    };
+    const mockHistory = { pushState: () => {}, replaceState: () => {} };
+    const mockStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+    class MockMutationObserver {
+      observe() {}
+      disconnect() {}
+    }
+
+    const out = compileTheme(base, { compact: false });
+    new Function(
+      'window', 'document', 'history', 'localStorage', 'sessionStorage', 'MutationObserver', 'console',
+      out.js
+    )(mockWindow, mockDoc, mockHistory, mockStorage, mockStorage, MockMutationObserver, mockWindow.console);
+
+    const ctrl = mockWindow.__ADIOS_THEME_CONTROLLER__ as {
+      register: (list: unknown[], opts?: { replace?: boolean; sourceId?: string }) => void;
+      evaluate: () => void;
+    };
+
+    // Two distinct sources coexist
+    ctrl.register(buildRuntimeThemePayload([locA]), { sourceId: 'src-a' });
+    ctrl.register(buildRuntimeThemePayload([locB]), { sourceId: 'src-b' });
+    expect(html.getAttribute('data-ag-theme')).toBe('loc-a-theme');
+
+    (mockWindow.location as { pathname: string }).pathname = '/v2/location/LOC_B/dashboard';
+    ctrl.evaluate();
+    expect(html.getAttribute('data-ag-theme')).toBe('loc-b-theme');
+
+    // Re-registering src-a replaces only src-a, preserving src-b
+    ctrl.register([], { sourceId: 'src-a' });
+    expect(html.getAttribute('data-ag-theme')).toBe('loc-b-theme');
+    (mockWindow.location as { pathname: string }).pathname = '/v2/location/LOC_A/dashboard';
+    ctrl.evaluate();
+    expect(html.getAttribute('data-ag-theme')).toBe('base-theme');
+
+    // replace: true wipes all previous sources
+    ctrl.register(buildRuntimeThemePayload([locA]), { replace: true });
+    expect(html.getAttribute('data-ag-theme')).toBe('loc-a-theme');
+    (mockWindow.location as { pathname: string }).pathname = '/v2/location/LOC_B/dashboard';
+    ctrl.evaluate();
+    expect(html.getAttribute('data-ag-theme')).toBeNull();
+  });
+
+  it('narrows MutationObserver to #sidebar-v2 and .hl_header, uses fallback until mounted, and tears down completely on destroy()', () => {
+    const cfg = createDefaultThemeConfig();
+    cfg.id = 'lifecycle-test';
+    cfg.targeting.mode = 'all';
+    cfg.layout.hoverFlyouts = true;
+    const convItem = cfg.menuItems.find((m) => m.id === 'conversations')!;
+    convItem.label = 'Custom Inbox';
+
+    const html = createMockEl('html');
+    const head = createMockEl('head');
+    const body = createMockEl('body');
+    const app = createMockEl('div', { id: 'app' });
+    body.appendChild(app);
+    html.appendChild(head);
+    html.appendChild(body);
+
+    const winListeners = new Map<string, Array<(...args: unknown[]) => void>>();
+    const docListeners = new Map<string, Array<(...args: unknown[]) => void>>();
+
+    const mockDoc = {
+      documentElement: html,
+      head,
+      body,
+      getElementById: (id: string) => (html.id === id ? html : html.querySelector('#' + id)),
+      createElement: (tag: string) => createMockEl(tag),
+      querySelector: (sel: string) => html.querySelector(sel),
+      querySelectorAll: (sel: string) => html.querySelectorAll(sel),
+      addEventListener: (t: string, fn: (...args: unknown[]) => void) => {
+        const arr = docListeners.get(t) ?? [];
+        arr.push(fn);
+        docListeners.set(t, arr);
+      },
+      removeEventListener: (t: string, fn: (...args: unknown[]) => void) => {
+        const arr = docListeners.get(t);
+        if (!arr) return;
+        const i = arr.indexOf(fn);
+        if (i >= 0) arr.splice(i, 1);
+      },
+    };
+
+    const mockWindow: Record<string, unknown> = {
+      location: { pathname: '/v2/location/LOC_1/dashboard', hostname: 'app.ad-ios.com', search: '' },
+      innerWidth: 1280,
+      innerHeight: 800,
+      addEventListener: (t: string, fn: (...args: unknown[]) => void) => {
+        const arr = winListeners.get(t) ?? [];
+        arr.push(fn);
+        winListeners.set(t, arr);
+      },
+      removeEventListener: (t: string, fn: (...args: unknown[]) => void) => {
+        const arr = winListeners.get(t);
+        if (!arr) return;
+        const i = arr.indexOf(fn);
+        if (i >= 0) arr.splice(i, 1);
+      },
+      getComputedStyle: () => ({ backgroundColor: 'rgb(0,0,0)', color: 'rgb(255,255,255)' }),
+      console: { group: () => {}, log: () => {}, table: () => {}, groupEnd: () => {}, warn: () => {} },
+    };
+
+    const origPush = () => 'origPush';
+    const origReplace = () => 'origReplace';
+    const mockHistory = { pushState: origPush, replaceState: origReplace };
+    const mockStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+
+    const observers: Array<{
+      cb: (mutations: Array<{ target: MockEl }>) => void;
+      targets: MockEl[];
+      disconnected: boolean;
+    }> = [];
+
+    class TrackingMutationObserver {
+      cb: (mutations: Array<{ target: MockEl }>) => void;
+      targets: MockEl[] = [];
+      disconnected = false;
+      constructor(cb: (mutations: Array<{ target: MockEl }>) => void) {
+        this.cb = cb;
+        observers.push(this);
+      }
+      observe(target: MockEl) {
+        this.disconnected = false;
+        this.targets.push(target);
+      }
+      disconnect() {
+        this.disconnected = true;
+        this.targets = [];
+      }
+    }
+
+    const out = compileTheme(cfg, { compact: false });
+    new Function(
+      'window', 'document', 'history', 'localStorage', 'sessionStorage', 'MutationObserver', 'console',
+      out.js
+    )(mockWindow, mockDoc, mockHistory, mockStorage, mockStorage, TrackingMutationObserver, mockWindow.console);
+
+    // Before #sidebar-v2 and .hl_header exist, fallback observes #app
+    expect(observers.some((o) => o.targets.includes(app))).toBe(true);
+
+    // Mount #sidebar-v2 and .hl_header, then trigger fallback mutation
+    const sidebar = createMockEl('aside', { id: 'sidebar-v2' });
+    const navHeader = createMockEl('div', { className: 'hl_nav-header' });
+    const nav = createMockEl('nav');
+    const convLink = createMockEl('a', { id: 'sb_conversations', attrs: { href: '' }, style: { order: '2' } });
+    const convTitle = createMockEl('span', { className: 'nav-title', textContent: 'Conversations' });
+    convLink.appendChild(convTitle);
+    nav.appendChild(convLink);
+    navHeader.appendChild(nav);
+    sidebar.appendChild(navHeader);
+    const header = createMockEl('header', { className: 'hl_header' });
+    const controls = createMockEl('div', { className: 'hl_header--controls' });
+    header.appendChild(controls);
+    app.appendChild(sidebar);
+    app.appendChild(header);
+
+    const fallback = observers.find((o) => o.targets.includes(app))!;
+    fallback.cb([{ target: app }]);
+
+    // Fallback should disconnect and narrow observer should watch #sidebar-v2 and .hl_header
+    expect(fallback.disconnected).toBe(true);
+    const narrow = observers.find((o) => o.targets.includes(sidebar) && o.targets.includes(header));
+    expect(narrow).toBeTruthy();
+
+    const ctrl = mockWindow.__ADIOS_THEME_CONTROLLER__ as {
+      evaluate: () => void;
+      destroy: () => void;
+    };
+    ctrl.evaluate();
+    expect(convTitle.textContent).toBe('Custom Inbox');
+    expect(mockDoc.getElementById('adios-privacy-eye')).toBeTruthy();
+    expect(mockHistory.pushState).not.toBe(origPush);
+
+    // destroy() tears down everything cleanly
+    ctrl.destroy();
+    expect(observers.every((o) => o.disconnected)).toBe(true);
+    expect(mockHistory.pushState).toBe(origPush);
+    expect(mockHistory.replaceState).toBe(origReplace);
+    expect(winListeners.get('popstate')?.length ?? 0).toBe(0);
+    expect(winListeners.get('routeLoaded')?.length ?? 0).toBe(0);
+    expect(winListeners.get('routeChangeEvent')?.length ?? 0).toBe(0);
+    expect(docListeners.get('routeChangeEvent')?.length ?? 0).toBe(0);
+    expect(mockDoc.getElementById('adios-privacy-eye')).toBeNull();
+    expect(mockDoc.getElementById('adios-hover-flyout')).toBeNull();
+    expect(convTitle.textContent).toBe('Conversations');
+    expect(convLink.style.order).toBe('2');
+    expect(html.getAttribute('data-ag-theme')).toBeNull();
+    expect(html.getAttribute('data-ag-scope')).toBeNull();
+    expect(html.getAttribute('data-ag-topbar')).toBeNull();
+    expect(html.getAttribute('data-ag-privacy')).toBeNull();
+    expect(html.getAttribute('data-ghl-location-id')).toBeNull();
+    expect(mockWindow.__ADIOS_THEME_CONTROLLER__).toBeUndefined();
+  });
+});
