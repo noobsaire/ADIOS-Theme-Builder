@@ -963,3 +963,152 @@ describe('PatchManager restore semantics', () => {
     expect(() => ctrl.evaluate()).not.toThrow();
   });
 });
+
+describe('FlyoutManager lifecycle and matching', () => {
+  it('matches by MENU_ID_MAP with empty href, supports hover-bridge/Escape, tears down cleanly, and clamps in topbar mode', async () => {
+    vi.useFakeTimers();
+    try {
+      const cfg = createDefaultThemeConfig();
+      cfg.id = 'flyout-test';
+      cfg.targeting.mode = 'all';
+      cfg.layout.hoverFlyouts = true;
+
+      const root = createMockEl('div', { id: 'app' });
+      const sidebar = createMockEl('aside', { id: 'sidebar-v2' });
+      const navHeader = createMockEl('div', { className: 'hl_nav-header' });
+      const nav = createMockEl('nav');
+      const convLink = createMockEl('a', {
+        id: 'sb_conversations',
+        attrs: { href: '' },
+        rect: { left: 0, top: 100, right: 220, bottom: 136, width: 220, height: 36 },
+      });
+      const mktLink = createMockEl('a', {
+        id: 'sb_email-marketing',
+        attrs: { href: '' },
+        rect: { left: 950, top: 760, right: 1170, bottom: 796, width: 220, height: 36 },
+      });
+      nav.appendChild(convLink);
+      nav.appendChild(mktLink);
+      navHeader.appendChild(nav);
+      sidebar.appendChild(navHeader);
+      root.appendChild(sidebar);
+
+      const body = createMockEl('body');
+      body.appendChild(root);
+      const head = createMockEl('head');
+      const html = createMockEl('html');
+      html.appendChild(head);
+      html.appendChild(body);
+
+      const docListeners = new Map<string, Array<(...args: unknown[]) => void>>();
+      const mockDoc = {
+        documentElement: html,
+        head,
+        body,
+        getElementById: (id: string) => (html.id === id ? html : html.querySelector('#' + id)),
+        createElement: (tag: string) => {
+          const el = createMockEl(tag, {
+            rect: { left: 0, top: 0, right: 200, bottom: 160, width: 200, height: 160 },
+          });
+          return el;
+        },
+        querySelector: (sel: string) => html.querySelector(sel),
+        querySelectorAll: (sel: string) => html.querySelectorAll(sel),
+        addEventListener: (type: string, fn: (...args: unknown[]) => void) => {
+          const arr = docListeners.get(type) ?? [];
+          if (!arr.includes(fn)) arr.push(fn);
+          docListeners.set(type, arr);
+        },
+        removeEventListener: (type: string, fn: (...args: unknown[]) => void) => {
+          const arr = docListeners.get(type);
+          if (!arr) return;
+          const idx = arr.indexOf(fn);
+          if (idx >= 0) arr.splice(idx, 1);
+        },
+        dispatch: (type: string, ev: Record<string, unknown> = {}) => {
+          for (const fn of (docListeners.get(type) ?? []).slice()) fn(ev);
+        },
+      };
+
+      const mockWindow: Record<string, unknown> = {
+        location: { pathname: '/v2/location/LOC_1/dashboard', hostname: 'app.ad-ios.com', search: '' },
+        innerWidth: 1024,
+        innerHeight: 768,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        getComputedStyle: () => ({ backgroundColor: 'rgb(0, 0, 0)', color: 'rgb(255, 255, 255)' }),
+        console: { group: () => {}, log: () => {}, table: () => {}, groupEnd: () => {}, warn: () => {} },
+      };
+
+      const mockHistory = { pushState: () => {}, replaceState: () => {} };
+      const mockStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+      class MockMutationObserver {
+        observe() {}
+        disconnect() {}
+      }
+
+      const out = compileTheme(cfg, { compact: false });
+      new Function(
+        'window', 'document', 'history', 'localStorage', 'sessionStorage', 'MutationObserver', 'console',
+        out.js
+      )(mockWindow, mockDoc, mockHistory, mockStorage, mockStorage, MockMutationObserver, mockWindow.console);
+
+      const ctrl = mockWindow.__ADIOS_THEME_CONTROLLER__ as {
+        register: (list: unknown[], opts?: { replace?: boolean; sourceId?: string }) => void;
+      };
+
+      // 1. Hover sb_conversations with href=""
+      nav.dispatch('mouseover', { target: convLink });
+      const pop = mockDoc.getElementById('adios-hover-flyout')!;
+      expect(pop).toBeTruthy();
+      expect(pop.style.display).toBe('block');
+      expect(pop.innerHTML).toContain('Unread Inbox');
+      expect(pop.innerHTML).toContain('/v2/location/LOC_1/conversations/conversations');
+
+      // 2. Hover sb_email-marketing (mapped via MENU_ID_MAP.marketing)
+      nav.dispatch('mouseover', { target: mktLink });
+      expect(pop.innerHTML).toContain('Social Planner');
+
+      // 3. mouseleave schedules 160ms hide; mouseenter on pop cancels it
+      nav.dispatch('mouseleave', { target: nav });
+      await vi.advanceTimersByTimeAsync(100);
+      expect(pop.style.display).toBe('block');
+      pop.dispatch('mouseenter', { target: pop });
+      await vi.advanceTimersByTimeAsync(200);
+      expect(pop.style.display).toBe('block');
+
+      // Leaving pop hides after 160ms
+      pop.dispatch('mouseleave', { target: pop });
+      await vi.advanceTimersByTimeAsync(170);
+      expect(pop.style.display).toBe('none');
+
+      // 4. Escape hides immediately
+      nav.dispatch('mouseover', { target: convLink });
+      expect(pop.style.display).toBe('block');
+      mockDoc.dispatch('keydown', { key: 'Escape' });
+      expect(pop.style.display).toBe('none');
+
+      // 5. Disabling hoverFlyouts removes popup and listeners
+      cfg.layout.hoverFlyouts = false;
+      ctrl.register(buildRuntimeThemePayload([cfg]));
+      expect(mockDoc.getElementById('adios-hover-flyout')).toBeNull();
+      expect(nav.getAttribute('data-ag-flyout-bound')).toBeNull();
+      nav.dispatch('mouseover', { target: convLink });
+      expect(mockDoc.getElementById('adios-hover-flyout')).toBeNull();
+
+      // 6. Re-enabling after disable works (no stale closure) + topbar positioning & viewport clamping
+      cfg.layout.hoverFlyouts = true;
+      cfg.layout.navMode = 'topbar';
+      ctrl.register(buildRuntimeThemePayload([cfg]));
+      nav.dispatch('mouseover', { target: mktLink });
+      const pop2 = mockDoc.getElementById('adios-hover-flyout')!;
+      expect(pop2).toBeTruthy();
+      expect(pop2.style.display).toBe('block');
+      // Viewport is 1024x768, pop is 200x160 -> clamped <= 816 left, <= 600 top
+      expect(parseFloat(pop2.style.left)).toBeLessThanOrEqual(816);
+      expect(parseFloat(pop2.style.top)).toBeLessThanOrEqual(600);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

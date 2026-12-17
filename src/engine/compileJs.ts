@@ -786,53 +786,218 @@ export function compileBundleJs(
       }
     }
 
-    function attachFlyouts(theme, ctx) {
-      if (!theme.layout.hoverFlyouts || ctx.scope !== 'location') return;
-      var pop = document.getElementById('adios-hover-flyout');
-      if (!pop) {
+    var ID_TO_MENU_KEY = {};
+    (function () {
+      var keys = Object.keys(MENU_ID_MAP);
+      for (var i = 0; i < keys.length; i++) {
+        var ids = MENU_ID_MAP[keys[i]] || [];
+        for (var j = 0; j < ids.length; j++) {
+          ID_TO_MENU_KEY[ids[j]] = keys[i];
+        }
+      }
+    })();
+
+    function resolveFlyoutKey(link) {
+      if (!link) return null;
+      var id = link.id || '';
+      if (id && ID_TO_MENU_KEY[id] && FLYOUTS[ID_TO_MENU_KEY[id]]) {
+        return ID_TO_MENU_KEY[id];
+      }
+      var href = (link.getAttribute('href') || '').toLowerCase();
+      if (href) {
+        var keys = Object.keys(FLYOUTS);
+        for (var i = 0; i < keys.length; i++) {
+          if (href.indexOf('/' + keys[i]) !== -1) return keys[i];
+        }
+      }
+      return null;
+    }
+
+    function createFlyoutManager() {
+      var pop = null;
+      var hideTimer = null;
+      var boundNavs = [];
+      var docListenersBound = false;
+      var currentNavMode = 'sidebar';
+
+      function cancelHide() {
+        if (hideTimer) {
+          clearTimeout(hideTimer);
+          hideTimer = null;
+        }
+      }
+
+      function hide() {
+        cancelHide();
+        if (pop) pop.style.display = 'none';
+      }
+
+      function scheduleHide() {
+        cancelHide();
+        hideTimer = setTimeout(function () {
+          hideTimer = null;
+          if (pop) pop.style.display = 'none';
+        }, 160);
+      }
+
+      function onDocKeydown(ev) {
+        if (ev && ev.key === 'Escape') {
+          hide();
+        }
+      }
+
+      function onDocClick(ev) {
+        if (!pop || pop.style.display === 'none') return;
+        var t = ev && ev.target;
+        if (t && pop.contains && pop.contains(t)) return;
+        hide();
+      }
+
+      function ensurePopup() {
+        if (pop && pop.isConnected !== false && document.getElementById('adios-hover-flyout') === pop) {
+          return pop;
+        }
+        var stale = document.getElementById('adios-hover-flyout');
+        if (stale) stale.remove();
+
         pop = document.createElement('div');
         pop.id = 'adios-hover-flyout';
         pop.setAttribute('data-custom-injected', 'true');
         pop.style.cssText = 'position:fixed;display:none;min-width:200px;padding:8px;border-radius:12px;background:var(--ag-surface-bg,#fff);border:1px solid var(--ag-surface-border,#e2e8f0);box-shadow:0 16px 36px -12px rgba(15,23,42,0.24);z-index:9999;';
+        pop.style.display = 'none';
         pop.addEventListener('click', function (ev) {
           var a = ev.target && ev.target.closest ? ev.target.closest('a') : null;
           if (!a) return;
           var href = a.getAttribute('href');
           if (!href) return;
           ev.preventDefault();
-          pop.style.display = 'none';
+          hide();
           navigateSpa(href);
         });
-        pop.addEventListener('mouseleave', function () {
-          pop.style.display = 'none';
-        });
-        document.body.appendChild(pop);
+        pop.addEventListener('mouseenter', cancelHide);
+        pop.addEventListener('mouseleave', scheduleHide);
+        if (document.body) document.body.appendChild(pop);
+        return pop;
       }
 
-      var navLists = queryAllUnique('sidebarNavList');
-      for (var i = 0; i < navLists.length; i++) {
-        var navList = navLists[i];
-        if (navList.getAttribute('data-ag-flyout-bound') === '1') continue;
-        navList.setAttribute('data-ag-flyout-bound', '1');
-        navList.addEventListener('mouseover', function (ev) {
-          var link = ev.target && ev.target.closest ? ev.target.closest('a') : null;
-          if (!link) return;
-          var currentCtx = detectContext();
-          if (currentCtx.scope !== 'location' || !currentCtx.locationId) return;
-          var href = (link.getAttribute('href') || '').toLowerCase();
-          var key = Object.keys(FLYOUTS).find(function (k) { return href.indexOf('/' + k) !== -1; });
-          if (!key) return;
-          var rect = link.getBoundingClientRect();
-          pop.innerHTML = FLYOUTS[key]
-            .map(function (sub) {
-              return '<a href="/v2/location/' + escapeHtml(currentCtx.locationId) + '/' + escapeHtml(sub.path) + '" style="display:block;padding:7px 10px;border-radius:8px;font-size:12.5px;color:var(--ag-text-primary,#0f172a);text-decoration:none;">' + escapeHtml(sub.label) + '</a>';
-            })
-            .join('');
-          pop.style.left = rect.right + 8 + 'px';
-          pop.style.top = rect.top + 'px';
-          pop.style.display = 'block';
-        });
+      function positionPopup(link, popup) {
+        var rect = link.getBoundingClientRect();
+        var left = currentNavMode === 'topbar' ? rect.left : rect.right + 6;
+        var top = currentNavMode === 'topbar' ? rect.bottom + 6 : rect.top;
+        popup.style.left = left + 'px';
+        popup.style.top = top + 'px';
+        popup.style.display = 'block';
+        var popRect = popup.getBoundingClientRect();
+        var vw = window.innerWidth || 1280;
+        var vh = window.innerHeight || 800;
+        var maxLeft = Math.max(8, vw - (popRect.width || 200) - 8);
+        var maxTop = Math.max(8, vh - (popRect.height || 160) - 8);
+        var clampedLeft = Math.min(Math.max(8, left), maxLeft);
+        var clampedTop = Math.min(Math.max(8, top), maxTop);
+        popup.style.left = clampedLeft + 'px';
+        popup.style.top = clampedTop + 'px';
       }
+
+      function teardown() {
+        cancelHide();
+        for (var i = 0; i < boundNavs.length; i++) {
+          var entry = boundNavs[i];
+          try {
+            entry.el.removeEventListener('mouseover', entry.onOver);
+            entry.el.removeEventListener('mouseleave', entry.onLeave);
+            entry.el.removeAttribute('data-ag-flyout-bound');
+          } catch (e) {}
+        }
+        boundNavs = [];
+        if (docListenersBound) {
+          document.removeEventListener('keydown', onDocKeydown);
+          document.removeEventListener('click', onDocClick);
+          docListenersBound = false;
+        }
+        if (pop) {
+          try { pop.remove(); } catch (e) {}
+          pop = null;
+        }
+        var leftover = document.getElementById('adios-hover-flyout');
+        if (leftover) leftover.remove();
+      }
+
+      function sync(theme, ctx) {
+        if (!theme || !theme.layout.hoverFlyouts || ctx.scope !== 'location') {
+          teardown();
+          return;
+        }
+        currentNavMode = theme.layout.navMode || 'sidebar';
+
+        for (var d = boundNavs.length - 1; d >= 0; d--) {
+          if (boundNavs[d].el.isConnected === false) {
+            try {
+              boundNavs[d].el.removeEventListener('mouseover', boundNavs[d].onOver);
+              boundNavs[d].el.removeEventListener('mouseleave', boundNavs[d].onLeave);
+            } catch (e) {}
+            boundNavs.splice(d, 1);
+          }
+        }
+
+        ensurePopup();
+
+        if (!docListenersBound) {
+          document.addEventListener('keydown', onDocKeydown);
+          document.addEventListener('click', onDocClick);
+          docListenersBound = true;
+        }
+
+        var navLists = queryAllUnique('sidebarNavList');
+        for (var i = 0; i < navLists.length; i++) {
+          var navList = navLists[i];
+          var alreadyBound = false;
+          for (var b = 0; b < boundNavs.length; b++) {
+            if (boundNavs[b].el === navList) {
+              alreadyBound = true;
+              break;
+            }
+          }
+          if (alreadyBound) continue;
+
+          var onOver = function (ev) {
+            var link = ev.target && ev.target.closest ? ev.target.closest('a') : null;
+            if (!link) return;
+            var currentCtx = detectContext();
+            if (currentCtx.scope !== 'location' || !currentCtx.locationId) {
+              hide();
+              return;
+            }
+            var key = resolveFlyoutKey(link);
+            if (!key) {
+              hide();
+              return;
+            }
+            cancelHide();
+            var livePop = ensurePopup();
+            livePop.innerHTML = FLYOUTS[key]
+              .map(function (sub) {
+                return '<a href="/v2/location/' + escapeHtml(currentCtx.locationId) + '/' + escapeHtml(sub.path) + '" style="display:block;padding:7px 10px;border-radius:8px;font-size:12.5px;color:var(--ag-text-primary,#0f172a);text-decoration:none;">' + escapeHtml(sub.label) + '</a>';
+              })
+              .join('');
+            positionPopup(link, livePop);
+          };
+
+          var onLeave = function () {
+            scheduleHide();
+          };
+
+          navList.setAttribute('data-ag-flyout-bound', '1');
+          navList.addEventListener('mouseover', onOver);
+          navList.addEventListener('mouseleave', onLeave);
+          boundNavs.push({ el: navList, onOver: onOver, onLeave: onLeave });
+        }
+      }
+
+      return {
+        sync: sync,
+        hide: hide,
+        teardown: teardown,
+      };
     }
 
     function isInsideInjectedNode(node) {
@@ -860,6 +1025,7 @@ export function compileBundleJs(
       var pendingDiagnosePromise = null;
       var lastDebugSig = '';
       var patchManager = createPatchManager();
+      var flyoutManager = createFlyoutManager();
 
       function bindStoreEvents() {
         if (storeEventsBound) return;
@@ -901,6 +1067,7 @@ export function compileBundleJs(
           html.removeAttribute('data-ag-scope');
           html.removeAttribute('data-ag-topbar');
           try { localStorage.removeItem(cacheScopeKey); } catch (e) {}
+          flyoutManager.teardown();
           cleanupInjected();
           patchManager.restoreAll();
           activeKey = '';
@@ -908,6 +1075,7 @@ export function compileBundleJs(
         }
 
         if (activeKey !== theme.key) {
+          flyoutManager.teardown();
           cleanupInjected();
           patchManager.restoreAll();
           activeKey = theme.key;
@@ -921,7 +1089,7 @@ export function compileBundleJs(
         mountPrivacyEye(theme);
         mountWelcomeBanner(theme, ctx);
         applyMenuPatches(theme, patchManager);
-        attachFlyouts(theme, ctx);
+        flyoutManager.sync(theme, ctx);
 
         if (window.location.search.indexOf('adios_debug=1') !== -1) {
           var debugSig = ctx.path + '|' + activeKey;
