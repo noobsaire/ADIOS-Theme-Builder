@@ -29,13 +29,17 @@ import {
 import { ModalDialog } from '../ui/ModalDialog';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import {
+  computeDeployReadiness,
   computeLocationDeployDiff,
   type DeploySelectionMode,
   type LocationAssignmentSummary,
 } from './deployDiff';
 
 export {
+  computeDeployReadiness,
   computeLocationDeployDiff,
+  type DeployReadiness,
+  type DeployReadinessParams,
   type DeploySelectionMode,
   type LocationAssignmentSummary,
   type LocationDeployDiff,
@@ -99,6 +103,7 @@ export function DeployModal({ open, onClose }: DeployModalProps) {
   const syncGhlLocations = useThemeStore((s) => s.syncGhlLocations);
   const addManualLocation = useThemeStore((s) => s.addManualLocation);
   const deployThemeToLocations = useThemeStore((s) => s.deployThemeToLocations);
+  const setWorkspaceMode = useThemeStore((s) => s.setWorkspaceMode);
   const showToast = useThemeStore((s) => s.showToast);
 
   const [mode, setMode] = useState<DeploySelectionMode>('single');
@@ -295,14 +300,22 @@ export function DeployModal({ open, onClose }: DeployModalProps) {
     [savedThemes, config.id]
   );
   const activeHasLiveLocations = activeAssignedIds.length > 0;
-  const hasUnpublishedThemeEdits =
-    (isDirty && activeHasLiveLocations) ||
+  const hasSavedThemeUnpublishedEdits =
     (activeSavedEntry
       ? selectThemeHasUnpublishedEdits(activeSavedEntry, lastDeployedAt)
-      : false) ||
-    savedThemes.some((t) => selectThemeHasUnpublishedEdits(t, lastDeployedAt)) ||
-    agencyDirty ||
-    agencyUnpublished;
+      : false) || savedThemes.some((t) => selectThemeHasUnpublishedEdits(t, lastDeployedAt));
+  const { hasUnpublishedThemeEdits, canDeploy, showUnsavedAgencyWarning } =
+    computeDeployReadiness({
+      apiOnline,
+      deploying,
+      hasAssignmentChanges: diff.hasAssignmentChanges,
+      isDirty,
+      activeHasLiveLocations,
+      hasSavedThemeUnpublishedEdits,
+      agencyDirty,
+      agencyUnpublished,
+      hasInitialDeployment: Boolean(deployment?.deployedAt),
+    });
 
   const lastSyncedAt = useMemo(() => {
     let latestMs = 0;
@@ -329,11 +342,6 @@ export function DeployModal({ open, onClose }: DeployModalProps) {
         (loc.assignedThemeName ?? '').toLowerCase().includes(q)
     );
   }, [mergedLocations, searchQuery]);
-
-  const canDeploy =
-    apiOnline &&
-    !deploying &&
-    (diff.hasAssignmentChanges || hasUnpublishedThemeEdits || !deployment?.deployedAt);
 
   const activeThemeLabel =
     (saveError?.isDuplicateName ? inlineThemeName.trim() : config.name.trim()) ||
@@ -901,6 +909,27 @@ export function DeployModal({ open, onClose }: DeployModalProps) {
               Backend API is offline (local preview mode). Start the server or open your deployed VPS URL to sync GHL locations, persist themes to Postgres, and deploy{' '}
               <code className="font-mono">/scripts/{agencySlug}.js</code>.
             </span>
+          </div>
+        )}
+
+        {apiOnline && showUnsavedAgencyWarning && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2.5 text-[12px] text-amber-950">
+            <div className="flex items-start gap-2 min-w-0 flex-1">
+              <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+              <span>
+                You have unsaved edits in your <strong>Agency &amp; Login</strong> draft. Save your Agency &amp; Login draft first to include those changes in the deployed agency script.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setWorkspaceMode('agency');
+                onClose();
+              }}
+              className="rounded-lg border border-amber-300 bg-white hover:bg-amber-100/70 px-2.5 py-1 text-[11px] font-semibold text-amber-900 shrink-0 cursor-pointer"
+            >
+              Open Agency &amp; Login
+            </button>
           </div>
         )}
 

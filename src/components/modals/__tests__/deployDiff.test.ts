@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  computeDeployReadiness,
   computeLocationDeployDiff,
   type LocationAssignmentSummary,
 } from '../DeployModal';
@@ -208,5 +209,72 @@ describe('computeLocationDeployDiff', () => {
       expect(diff.unassignLocationIds).toEqual([]);
       expect(diff.hasAssignmentChanges).toBe(false);
     });
+  });
+});
+
+describe('computeDeployReadiness', () => {
+  it('excludes unsaved agencyDirty drafts from hasUnpublishedThemeEdits and canDeploy while surfacing warning', () => {
+    const readiness = computeDeployReadiness({
+      apiOnline: true,
+      deploying: false,
+      hasAssignmentChanges: false,
+      isDirty: false,
+      activeHasLiveLocations: false,
+      hasSavedThemeUnpublishedEdits: false,
+      agencyDirty: true,
+      agencyUnpublished: false,
+      hasInitialDeployment: true,
+    });
+
+    expect(readiness.hasUnpublishedThemeEdits).toBe(false);
+    expect(readiness.canDeploy).toBe(false);
+    expect(readiness.showUnsavedAgencyWarning).toBe(true);
+  });
+
+  it('allows deploy when a saved Agency & Login draft is unpublished on the server', () => {
+    const readiness = computeDeployReadiness({
+      apiOnline: true,
+      deploying: false,
+      hasAssignmentChanges: false,
+      isDirty: false,
+      activeHasLiveLocations: false,
+      hasSavedThemeUnpublishedEdits: false,
+      agencyDirty: false,
+      agencyUnpublished: true,
+      hasInitialDeployment: true,
+    });
+
+    expect(readiness.hasUnpublishedThemeEdits).toBe(true);
+    expect(readiness.canDeploy).toBe(true);
+    expect(readiness.showUnsavedAgencyWarning).toBe(false);
+  });
+
+  it('allows deploy when active theme has dirty edits on live locations or pending assignment changes', () => {
+    const dirtyLive = computeDeployReadiness({
+      apiOnline: true,
+      deploying: false,
+      hasAssignmentChanges: false,
+      isDirty: true,
+      activeHasLiveLocations: true,
+      hasSavedThemeUnpublishedEdits: false,
+      agencyDirty: false,
+      agencyUnpublished: false,
+      hasInitialDeployment: true,
+    });
+    expect(dirtyLive.hasUnpublishedThemeEdits).toBe(true);
+    expect(dirtyLive.canDeploy).toBe(true);
+
+    const offline = computeDeployReadiness({
+      apiOnline: false,
+      deploying: false,
+      hasAssignmentChanges: true,
+      isDirty: false,
+      activeHasLiveLocations: false,
+      hasSavedThemeUnpublishedEdits: false,
+      agencyDirty: false,
+      agencyUnpublished: false,
+      hasInitialDeployment: true,
+    });
+    expect(offline.canDeploy).toBe(false);
   });
 });

@@ -143,3 +143,40 @@ export function computeLocationDeployDiff(params: {
     hasAssignmentChanges: assignLocationIds.length > 0 || unassignLocationIds.length > 0,
   };
 }
+
+export interface DeployReadinessParams {
+  apiOnline: boolean;
+  deploying: boolean;
+  hasAssignmentChanges: boolean;
+  isDirty: boolean;
+  activeHasLiveLocations: boolean;
+  hasSavedThemeUnpublishedEdits: boolean;
+  agencyDirty: boolean;
+  agencyUnpublished: boolean;
+  hasInitialDeployment: boolean;
+}
+
+export interface DeployReadiness {
+  hasUnpublishedThemeEdits: boolean;
+  canDeploy: boolean;
+  showUnsavedAgencyWarning: boolean;
+}
+
+export function computeDeployReadiness(params: DeployReadinessParams): DeployReadiness {
+  // Unsaved local Agency & Login edits (`agencyDirty`) are never saved by Sub-Account deploy,
+  // so only persisted server-side edits (`agencyUnpublished` / saved theme edits) enable deploy.
+  const hasUnpublishedThemeEdits =
+    (params.isDirty && params.activeHasLiveLocations) ||
+    params.hasSavedThemeUnpublishedEdits ||
+    params.agencyUnpublished;
+  const canDeploy =
+    params.apiOnline &&
+    !params.deploying &&
+    (params.hasAssignmentChanges || hasUnpublishedThemeEdits || !params.hasInitialDeployment);
+
+  return {
+    hasUnpublishedThemeEdits,
+    canDeploy,
+    showUnsavedAgencyWarning: params.agencyDirty,
+  };
+}
