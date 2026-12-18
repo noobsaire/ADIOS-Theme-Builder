@@ -407,8 +407,14 @@ describe('GHL v2 layout fixes and AppUtils SPA integration', () => {
     cfg.layout.navMode = 'topbar';
     const out = compileTheme(cfg, { compact: false });
 
+    expect(out.css).toContain('#sidebar-v2 .lead-connector');
+    expect(out.css).toContain('#sidebar-v2 .hl_nav-settings');
+    expect(out.css).toContain('position: static !important');
+    expect(out.css).toContain('#sidebar-v2 .hl_collapse-button');
+    expect(out.css).toContain('#sidebar-v2 .divider');
     expect(out.css).toContain('.hl_nav-header > nav');
     expect(out.css).toContain('flex-direction: row !important');
+    expect(out.css).toContain('.sidebar-v2-location > section.w-full');
     expect(out.css).toContain('.hl_wrapper');
     expect(out.css).toContain('.hl_header');
     expect(out.css).toContain('padding-top: 58px !important');

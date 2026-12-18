@@ -713,29 +713,105 @@ ${
   right: 0 !important;
   width: 100% !important;
   max-width: 100% !important;
+  min-width: 0 !important;
   height: 58px !important;
   min-height: 58px !important;
   display: flex !important;
   flex-direction: row !important;
   align-items: center !important;
-  gap: 10px !important;
-  padding: 0 14px !important;
+  gap: 8px !important;
+  padding: 0 12px !important;
   z-index: 60 !important;
   overflow: visible !important;
   border-right: none !important;
   border-bottom: 1px solid var(--ag-sidebar-border) !important;
 }
 
+${root}[data-ag-topbar="true"] #sidebar-v2 .hl_collapse-button,
+${root}[data-ag-topbar="true"] #sidebar-v2 button[aria-label="Collapse sidebar"],
+${root}[data-ag-topbar="true"] #sidebar-v2 .modal:not(.show) {
+  display: none !important;
+}
+
+${root}[data-ag-topbar="true"] #sidebar-v2 > .relative.flex.flex-col,
+${root}[data-ag-topbar="true"] #sidebar-v2 .lead-connector {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 58px !important;
+  min-height: 58px !important;
+  padding: 0 !important;
+  gap: 8px !important;
+  overflow: visible !important;
+}
+
+${root}[data-ag-topbar="true"] #sidebar-v2 .agency-logo-container {
+  flex-shrink: 0 !important;
+  width: auto !important;
+  max-width: 132px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+${root}[data-ag-topbar="true"] #sidebar-v2 .agency-logo {
+  height: 28px !important;
+  max-height: 28px !important;
+  width: auto !important;
+  max-width: 120px !important;
+}
+
+${root}[data-ag-topbar="true"] #sidebar-v2 #location-switcher-sidbar-v2 {
+  flex-shrink: 0 !important;
+  width: auto !important;
+  max-width: 168px !important;
+  margin: 0 !important;
+  padding: 4px 8px !important;
+}
+
+${root}[data-ag-topbar="true"] #sidebar-v2 .lead-connector > .mb-4 {
+  margin: 0 !important;
+  padding: 0 !important;
+  height: auto !important;
+  align-items: center !important;
+  gap: 4px !important;
+  flex-shrink: 0 !important;
+}
+
+${root}[data-ag-topbar="true"] #sidebar-v2 #globalSearchOpener {
+  flex-shrink: 0 !important;
+  width: auto !important;
+  max-width: 130px !important;
+  height: 32px !important;
+  margin: 0 !important;
+}
+
 ${root}[data-ag-topbar="true"] #sidebar-v2 .hl_nav-header {
   display: flex !important;
   flex-direction: row !important;
   align-items: center !important;
-  flex: 1 1 auto !important;
+  flex: 1 1 0% !important;
   min-width: 0 !important;
   height: 100% !important;
   overflow-x: auto !important;
   overflow-y: hidden !important;
-  padding: 0 !important;
+  scrollbar-width: none !important;
+  padding: 0 4px !important;
+}
+
+${root}[data-ag-topbar="true"] #sidebar-v2 .hl_nav-settings {
+  position: static !important;
+  bottom: auto !important;
+  width: auto !important;
+  height: 100% !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  flex-shrink: 0 !important;
+  padding: 0 0 0 8px !important;
+  border-top: none !important;
+  border-left: 1px solid var(--ag-sidebar-border) !important;
 }
 
 ${root}[data-ag-topbar="true"] #sidebar-v2 .hl_nav-header > nav,
@@ -755,18 +831,13 @@ ${root}[data-ag-topbar="true"] #sidebar-v2 nav a {
   padding: 6px 10px !important;
 }
 
-${root}[data-ag-topbar="true"] #sidebar-v2 .agency-logo-container,
-${root}[data-ag-topbar="true"] #sidebar-v2 #location-switcher-sidbar-v2,
-${root}[data-ag-topbar="true"] #sidebar-v2 #globalSearchOpener {
-  flex-shrink: 0 !important;
-  max-width: 180px !important;
-  margin: 0 !important;
-}
-
+${root}[data-ag-topbar="true"] #sidebar-v2 .divider,
 ${root}[data-ag-topbar="true"] #sidebar-v2 [id^="sb_divider"] {
   display: none !important;
 }
 
+${root}[data-ag-topbar="true"] .sidebar-v2-location > section.w-full,
+${root}[data-ag-topbar="true"] .sidebar-v2-location > .hl_wrapper,
 ${root}[data-ag-topbar="true"] .hl_wrapper {
   margin-left: 0 !important;
   width: 100% !important;
@@ -775,6 +846,7 @@ ${root}[data-ag-topbar="true"] .hl_wrapper {
 
 ${root}[data-ag-topbar="true"] .hl_header {
   left: 0 !important;
+  right: 0 !important;
   top: 58px !important;
   width: 100% !important;
 }`);
