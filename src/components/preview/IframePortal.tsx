@@ -87,15 +87,23 @@ function getPreviewLocationId(config: ThemeConfig): string {
 }
 
 function buildPreviewRuntimeConfig(config: ThemeConfig): ThemeConfig {
+  if (config.targeting.mode === 'agency') {
+    return {
+      ...config,
+      targeting: {
+        ...config.targeting,
+        allowedHost: undefined,
+        restrictToDomain: false,
+      },
+    };
+  }
   return {
     ...config,
     targeting: {
       ...config.targeting,
+      mode: 'all',
+      allowedHost: undefined,
       restrictToDomain: false,
-      locationId:
-        config.targeting.mode === 'single'
-          ? extractLocationId(config.targeting.locationId) || 'LOC_PREVIEW'
-          : config.targeting.locationId,
     },
   };
 }
@@ -149,9 +157,13 @@ export function IframePortal({
   privacyRef.current = privacyActive;
 
   const tokens = useMemo(() => computeThemeTokens(config), [config]);
+  const isInactiveAgencyLoginPreview =
+    config.targeting.mode === 'agency' &&
+    previewRoute === 'login' &&
+    !config.targeting.applyToLogin;
   const compiledCss = useMemo(
-    () => compileThemeCss(config, tokens),
-    [config, tokens]
+    () => (isInactiveAgencyLoginPreview ? '' : compileThemeCss(config, tokens)),
+    [config, tokens, isInactiveAgencyLoginPreview]
   );
   const activeFont = useMemo(
     () => FONT_OPTIONS.find((f) => f.id === config.fontId) ?? FONT_OPTIONS[0],

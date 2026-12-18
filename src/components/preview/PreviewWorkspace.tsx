@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Activity,
   Calendar,
   Crosshair,
   Eye,
   EyeOff,
+  Info,
   Kanban,
   LayoutDashboard,
   Lock,
@@ -14,7 +15,11 @@ import {
   Tablet,
   Users,
 } from 'lucide-react';
-import { slugifyThemeId } from '../../engine';
+import {
+  AGENCY_BRAND,
+  agencyConfigToThemeConfig,
+  normalizeAgencyDomain,
+} from '../../engine';
 import {
   useThemeStore,
   type PreviewRoute,
@@ -33,8 +38,14 @@ const ROUTE_ICONS: Record<PreviewRoute, typeof LayoutDashboard> = {
   login: Lock,
 };
 
+const SUBACCOUNT_ROUTES = FIXTURE_ROUTES.filter((r) => r.id !== 'login');
+const LOGIN_ROUTE_META =
+  FIXTURE_ROUTES.find((r) => r.id === 'login') ?? FIXTURE_ROUTES[0];
+
 export function PreviewWorkspace() {
+  const workspaceMode = useThemeStore((s) => s.workspaceMode);
   const config = useThemeStore((s) => s.config);
+  const agencyConfig = useThemeStore((s) => s.agencyConfig);
   const previewRoute = useThemeStore((s) => s.previewRoute);
   const viewport = useThemeStore((s) => s.viewport);
   const inspectorMode = useThemeStore((s) => s.inspectorMode);
@@ -47,21 +58,34 @@ export function PreviewWorkspace() {
   const [inspectedPart, setInspectedPart] = useState<InspectedPartInfo | null>(null);
   const [selectorHealthOpen, setSelectorHealthOpen] = useState(false);
 
-  const activeRouteMeta =
-    FIXTURE_ROUTES.find((r) => r.id === previewRoute) ?? FIXTURE_ROUTES[0];
+  const isAgencyMode = workspaceMode === 'agency';
+  const effectiveRoute: PreviewRoute = isAgencyMode
+    ? 'login'
+    : previewRoute === 'login'
+      ? 'dashboard'
+      : previewRoute;
 
-  const displayHost =
-    config.brand.domain.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '') ||
-    `${slugifyThemeId(config.brand.name, 'your-agency')}.app`;
+  const activeRouteMeta = isAgencyMode
+    ? LOGIN_ROUTE_META
+    : SUBACCOUNT_ROUTES.find((r) => r.id === effectiveRoute) ?? SUBACCOUNT_ROUTES[0];
 
-  const locationSegment =
-    config.targeting.mode === 'single' && config.targeting.locationId
-      ? config.targeting.locationId
-      : 'LOC_PLACEHOLDER';
-  const displayPath =
-    previewRoute === 'login'
-      ? '/login'
-      : `/v2/location/${locationSegment}${activeRouteMeta.path}`;
+  const agencyDomain = normalizeAgencyDomain(
+    agencyConfig.brand.domain,
+    AGENCY_BRAND.defaultDomain
+  );
+  const displayHost = agencyDomain;
+  const displayPath = isAgencyMode
+    ? '/login'
+    : `/v2/location/LOC_PLACEHOLDER${activeRouteMeta.path}`;
+
+  const activeConfig = useMemo(
+    () => (isAgencyMode ? agencyConfigToThemeConfig(agencyConfig) : config),
+    [isAgencyMode, agencyConfig, config]
+  );
+
+  const isAgencyLoginEnabled = Boolean(
+    agencyConfig.applyToLogin && agencyConfig.login.enabled
+  );
 
   const frameWidthClass =
     viewport === 'mobile'
@@ -79,27 +103,41 @@ export function PreviewWorkspace() {
       >
         <div className="flex flex-wrap items-center gap-2">
           {/* Fixture Route Switcher */}
-          <div className="inline-flex flex-wrap items-center rounded-xl bg-slate-100 p-1 border border-slate-200/70">
-            {FIXTURE_ROUTES.map(({ id, label }) => {
-              const Icon = ROUTE_ICONS[id];
-              const active = previewRoute === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setPreviewRoute(id)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] font-medium transition-all cursor-pointer ${
-                    active
-                      ? 'bg-white text-blue-600 shadow-xs ring-1 ring-slate-200/80'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {label}
-                </button>
-              );
-            })}
-          </div>
+          {isAgencyMode ? (
+            <div className="inline-flex items-center rounded-xl bg-slate-100 p-1 border border-slate-200/70">
+              <button
+                type="button"
+                aria-current="page"
+                onClick={() => setPreviewRoute('login')}
+                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] font-medium bg-white text-blue-600 shadow-xs ring-1 ring-slate-200/80 cursor-pointer"
+              >
+                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                Login Page (/login)
+              </button>
+            </div>
+          ) : (
+            <div className="inline-flex flex-wrap items-center rounded-xl bg-slate-100 p-1 border border-slate-200/70">
+              {SUBACCOUNT_ROUTES.map(({ id, label }) => {
+                const Icon = ROUTE_ICONS[id];
+                const active = effectiveRoute === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setPreviewRoute(id)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] font-medium transition-all cursor-pointer ${
+                      active
+                        ? 'bg-white text-blue-600 shadow-xs ring-1 ring-slate-200/80'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -114,12 +152,12 @@ export function PreviewWorkspace() {
                 : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
             }`}
           >
-            <Activity className="h-3.5 w-3.5" />
+            <Activity className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Selector Health</span>
           </button>
 
-          {/* Privacy Blur Preview Toggle */}
-          {config.buttonsPrivacy.privacyEyeEnabled && (
+          {/* Privacy Blur Preview Toggle (Sub-Account routes only) */}
+          {!isAgencyMode && config.buttonsPrivacy.privacyEyeEnabled && (
             <button
               type="button"
               onClick={togglePrivacy}
@@ -132,9 +170,9 @@ export function PreviewWorkspace() {
               }`}
             >
               {privacyActive ? (
-                <EyeOff className="h-3.5 w-3.5" />
+                <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
               ) : (
-                <Eye className="h-3.5 w-3.5" />
+                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
               )}
               <span className="hidden sm:inline">Privacy</span>
             </button>
@@ -153,7 +191,7 @@ export function PreviewWorkspace() {
                 : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
             }`}
           >
-            <Crosshair className="h-3.5 w-3.5" />
+            <Crosshair className="h-3.5 w-3.5" aria-hidden="true" />
             <span className="hidden sm:inline">Inspector</span>
           </button>
 
@@ -178,7 +216,7 @@ export function PreviewWorkspace() {
                     : 'text-slate-500 hover:text-slate-900'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             ))}
           </div>
@@ -191,6 +229,39 @@ export function PreviewWorkspace() {
           <SelectorHealthPanel />
         </div>
       </div>
+
+      {/* Mode-Aware Preview Notices for Agency & Login Studio */}
+      {isAgencyMode && (!isAgencyLoginEnabled || agencyConfig.applyToAgency) && (
+        <div className="px-4 pt-3 flex flex-col gap-2 max-w-[1160px] w-full mx-auto">
+          {!isAgencyLoginEnabled && (
+            <div
+              role="status"
+              className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-3.5 py-2 text-[12px] text-slate-700 shadow-2xs"
+            >
+              <Info className="h-4 w-4 text-slate-500 shrink-0" aria-hidden="true" />
+              <span>
+                Global Custom Login Page is <strong>OFF</strong> — previewing native GoHighLevel
+                login.
+              </span>
+            </div>
+          )}
+          {agencyConfig.applyToAgency && (
+            <div
+              role="note"
+              className="flex items-start gap-2 rounded-xl border border-amber-200/90 bg-amber-50/95 px-3.5 py-2 text-[12px] text-amber-900 shadow-2xs"
+            >
+              <Info className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>
+                Live preview shows <code className="font-mono">/login</code> (
+                <code className="font-mono">{agencyDomain}/login</code>). Agency Dashboard (
+                <code className="font-mono">/agency</code>) does not have a captured HTML fixture
+                yet — verify <code className="font-mono">/agency</code> directly on your white-label
+                domain after deploying.
+              </span>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Browser Frame Canvas */}
       <div className="flex-1 flex items-center justify-center p-4 lg:p-6 overflow-hidden">
@@ -205,8 +276,8 @@ export function PreviewWorkspace() {
               <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
             </div>
 
-            <div className="flex items-center gap-1.5 rounded-lg bg-white border border-slate-200/80 px-3 py-1 text-[11px] font-medium text-slate-600 max-w-[420px] truncate shadow-2xs">
-              <Lock className="h-3 w-3 text-emerald-600 shrink-0" />
+            <div className="flex items-center gap-1.5 rounded-lg bg-white border border-slate-200/80 px-3 py-1 text-[11px] font-medium text-slate-600 max-w-[460px] truncate shadow-2xs">
+              <Lock className="h-3 w-3 text-emerald-600 shrink-0" aria-hidden="true" />
               <span className="truncate">
                 {displayHost}
                 <span className="text-slate-400">{displayPath}</span>
@@ -221,8 +292,8 @@ export function PreviewWorkspace() {
           {/* Zero-Flicker Fixture-Based Isolated Iframe */}
           <div className="relative flex-1 min-h-0 bg-white">
             <IframePortal
-              config={config}
-              previewRoute={previewRoute}
+              config={activeConfig}
+              previewRoute={effectiveRoute}
               privacyActive={privacyActive}
               inspectorMode={inspectorMode}
               onNavigate={setPreviewRoute}

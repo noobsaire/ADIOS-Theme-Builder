@@ -1,11 +1,9 @@
 import {
   Building2,
   Code2,
-  Crosshair,
   Kanban,
   LayoutGrid,
   ListChecks,
-  LogIn,
   Palette,
   PanelTop,
   Shield,
@@ -23,10 +21,8 @@ import { LayoutSection } from './sections/LayoutSection';
 import { MenuStyleSection } from './sections/MenuStyleSection';
 import { MenuEditorSection } from './sections/MenuEditorSection';
 import { WelcomeBannerSection } from './sections/WelcomeBannerSection';
-import { LoginSection } from './sections/LoginSection';
 import { OpportunitiesSection } from './sections/OpportunitiesSection';
 import { ButtonsPrivacySection } from './sections/ButtonsPrivacySection';
-import { TargetingSection } from './sections/TargetingSection';
 import { CustomCssSection } from './sections/CustomCssSection';
 
 interface SettingsRailProps {
@@ -63,7 +59,9 @@ export function SettingsRail({ onOpenTemplates }: SettingsRailProps) {
       <AccordionCard
         id="brand"
         title="Brand Identity"
-        subtitle={`${config.brand.name || 'Agency'} · ${config.brand.domain || 'custom domain'}`}
+        subtitle={`${config.brand.name || 'Agency'} · ${
+          config.brand.logoUrl ? 'Logo set' : 'Monogram fallback'
+        }`}
         icon={<Building2 className="h-4 w-4" />}
         open={isOpen('brand')}
         onToggle={() => setOpenSection('brand')}
@@ -145,26 +143,6 @@ export function SettingsRail({ onOpenTemplates }: SettingsRailProps) {
       </AccordionCard>
 
       <AccordionCard
-        id="login"
-        title="Login Page Studio"
-        subtitle={config.login.enabled ? `${config.login.layout} layout` : 'Default GHL login'}
-        icon={<LogIn className="h-4 w-4" />}
-        open={isOpen('login')}
-        onToggle={() => setOpenSection('login')}
-        headerAction={
-          <ToggleSwitch
-            ariaLabel="Toggle login page customization"
-            checked={config.login.enabled}
-            onChange={(enabled) =>
-              updateConfig((prev) => ({ ...prev, login: { ...prev.login, enabled } }))
-            }
-          />
-        }
-      >
-        <LoginSection />
-      </AccordionCard>
-
-      <AccordionCard
         id="opportunities"
         title="Opportunities Board"
         subtitle={
@@ -202,21 +180,6 @@ export function SettingsRail({ onOpenTemplates }: SettingsRailProps) {
         onToggle={() => setOpenSection('buttonsPrivacy')}
       >
         <ButtonsPrivacySection />
-      </AccordionCard>
-
-      <AccordionCard
-        id="targeting"
-        title="Targeting & Scope"
-        subtitle={
-          config.targeting.mode === 'single'
-            ? `Single location · ${config.targeting.locationId || 'enter ID'}`
-            : 'All sub-accounts'
-        }
-        icon={<Crosshair className="h-4 w-4" />}
-        open={isOpen('targeting')}
-        onToggle={() => setOpenSection('targeting')}
-      >
-        <TargetingSection />
       </AccordionCard>
 
       <AccordionCard

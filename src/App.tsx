@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AgencyStudioRail } from './components/AgencyStudioRail';
 import { HeaderBar } from './components/HeaderBar';
 import { SettingsRail } from './components/SettingsRail';
 import { PreviewWorkspace } from './components/preview/PreviewWorkspace';
@@ -16,8 +17,14 @@ export default function App() {
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
 
+  const workspaceMode = useThemeStore((s) => s.workspaceMode);
+  const hydrateFromServer = useThemeStore((s) => s.hydrateFromServer);
   const toastMessage = useThemeStore((s) => s.toastMessage);
   const showToast = useThemeStore((s) => s.showToast);
+
+  useEffect(() => {
+    void hydrateFromServer();
+  }, [hydrateFromServer]);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -44,7 +51,11 @@ export default function App() {
 
       {/* Responsive Split Workspace: Preview top on mobile/tablet, Left Rail + Right Preview on Desktop */}
       <div className="flex-1 flex flex-col-reverse lg:flex-row min-h-0">
-        <SettingsRail onOpenTemplates={() => setTemplatesOpen(true)} />
+        {workspaceMode === 'agency' ? (
+          <AgencyStudioRail />
+        ) : (
+          <SettingsRail onOpenTemplates={() => setTemplatesOpen(true)} />
+        )}
         <PreviewWorkspace />
       </div>
 
