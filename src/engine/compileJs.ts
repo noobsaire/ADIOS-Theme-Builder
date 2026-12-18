@@ -229,6 +229,9 @@ export function compileBundleJsFromPayloads(
     var userLookupStarted = false;
 
     function resolveLocationAsync(routePath, onChange) {
+      if (/^\\/login/i.test(String(routePath || ''))) {
+        return;
+      }
       var utils = getAppUtils();
       if (!utils || !utils.Utilities || typeof utils.Utilities.getCurrentLocation !== 'function') {
         return;
@@ -324,12 +327,12 @@ export function compileBundleJsFromPayloads(
       var path = getCurrentRoutePath();
       var locMatch = path.match(/\\/(?:v2\\/)?location\\/([^/?#]+)/i);
       var urlLocId = locMatch && locMatch[1] ? locMatch[1] : '';
+      if (/^\\/login/i.test(path) || (!urlLocId && queryFirst('loginRoot'))) {
+        return { scope: 'login', locationId: '', path: path };
+      }
       var locId = urlLocId || (cachedAppUtilsLoc.path === path ? cachedAppUtilsLoc.id : '');
       if (locId) {
         return { scope: 'location', locationId: locId, path: path };
-      }
-      if (/^\\/login/i.test(path) || queryFirst('loginRoot')) {
-        return { scope: 'login', locationId: '', path: path };
       }
       return { scope: 'agency', locationId: '', path: path };
     }

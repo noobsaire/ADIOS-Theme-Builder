@@ -2050,4 +2050,107 @@ describe('compileAgencyBundle, explicit-location targeting, hostname gate, and 0
     ctrl.evaluate();
     expect(html.getAttribute('data-ag-theme')).toBeNull();
   });
+
+  it('classifies /login as login scope and activates agency-global even when AppUtils.Utilities.getCurrentLocation resolves a sub-account ID', async () => {
+    const locTheme = createDefaultThemeConfig();
+    locTheme.id = 'thm-alpha';
+    locTheme.name = 'Alpha';
+
+    const agencyOn = createDefaultAgencyConfig();
+    agencyOn.applyToLogin = true;
+    agencyOn.applyToAgency = false;
+    agencyOn.login.enabled = true;
+
+    const bundle = compileAgencyBundle({
+      slug: 'ad-ios',
+      agencyDomain: 'app.ad-ios.com',
+      locationThemes: [{ theme: locTheme, locationIds: ['LOC_1'] }],
+      agencyConfig: agencyOn,
+    });
+
+    const html = createMockEl('html');
+    const head = createMockEl('head');
+    const body = createMockEl('body');
+    html.appendChild(head);
+    html.appendChild(body);
+
+    const mockDoc = {
+      documentElement: html,
+      head,
+      body,
+      currentScript: null,
+      getElementById: (id: string) => (html.id === id ? html : html.querySelector('#' + id)),
+      createElement: (tag: string) => createMockEl(tag),
+      querySelector: (sel: string) => html.querySelector(sel),
+      querySelectorAll: (sel: string) => html.querySelectorAll(sel),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+
+    let currentRoutePath = '/login';
+    let getCurrentLocationCalls = 0;
+    const mockWindow: Record<string, unknown> = {
+      location: { hostname: 'app.ad-ios.com', pathname: '/login', search: '' },
+      AppUtils: {
+        RouteHelper: {
+          getCurrentRoute: () => ({ path: currentRoutePath, fullPath: currentRoutePath }),
+        },
+        Utilities: {
+          getCurrentLocation: () => {
+            getCurrentLocationCalls += 1;
+            return Promise.resolve({ id: 'LOC_1' });
+          },
+        },
+      },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      getComputedStyle: () => ({ backgroundColor: 'rgb(0,0,0)', color: 'rgb(255,255,255)' }),
+      console: { group: () => {}, log: () => {}, table: () => {}, groupEnd: () => {}, warn: () => {} },
+    };
+    const storage = createMemoryStorage();
+    const session = createMemoryStorage();
+    const mockHistory = { pushState: () => {}, replaceState: () => {} };
+    class MockMutationObserver {
+      observe() {}
+      disconnect() {}
+      takeRecords() {
+        return [];
+      }
+    }
+
+    new Function(
+      'window',
+      'document',
+      'history',
+      'localStorage',
+      'sessionStorage',
+      'MutationObserver',
+      'console',
+      bundle.runtimeJs
+    )(mockWindow, mockDoc, mockHistory, storage, session, MockMutationObserver, mockWindow.console);
+
+    // Flush microtasks in case getCurrentLocation resolved asynchronously
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(getCurrentLocationCalls).toBe(0);
+    expect(html.getAttribute('data-ag-theme')).toBe('agency-global');
+    expect(html.getAttribute('data-ag-scope')).toBe('login');
+
+    // Navigating to a sub-account route activates LOC_1's theme, then returning to /login restores agency-global
+    const ctrl = mockWindow.__ADIOS_THEME_CONTROLLER__ as { evaluate: () => void };
+    currentRoutePath = '/v2/location/LOC_1/dashboard';
+    (mockWindow.location as { pathname: string }).pathname = currentRoutePath;
+    ctrl.evaluate();
+    await Promise.resolve();
+    expect(html.getAttribute('data-ag-theme')).toBe('thm-alpha');
+    expect(html.getAttribute('data-ag-scope')).toBe('location');
+
+    currentRoutePath = '/login';
+    (mockWindow.location as { pathname: string }).pathname = '/login';
+    ctrl.evaluate();
+    await Promise.resolve();
+    expect(html.getAttribute('data-ag-theme')).toBe('agency-global');
+    expect(html.getAttribute('data-ag-scope')).toBe('login');
+  });
 });

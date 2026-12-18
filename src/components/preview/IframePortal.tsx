@@ -57,7 +57,7 @@ interface PreviewIframeWindow extends Window {
       navigate: (target: { path?: string } | string) => Promise<void>;
     };
     Utilities: {
-      getCurrentLocation: () => Promise<{ id: string }>;
+      getCurrentLocation: () => Promise<{ id: string } | null>;
       getCurrentUser: () => Promise<{ firstName: string; name: string }>;
     };
     Storage: {
@@ -232,7 +232,8 @@ export function IframePortal({
         },
       },
       Utilities: {
-        getCurrentLocation: () => Promise.resolve({ id: locationIdRef.current }),
+        getCurrentLocation: () =>
+          Promise.resolve(routeRef.current === 'login' ? null : { id: locationIdRef.current }),
         getCurrentUser: () => Promise.resolve({ firstName: 'Alex', name: 'Alex Morgan' }),
       },
       Storage: {
