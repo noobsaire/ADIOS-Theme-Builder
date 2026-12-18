@@ -198,9 +198,13 @@ export interface ButtonsPrivacyConfig {
   privacyEyeEnabled: boolean;
 }
 
+export type TargetingMode = 'locations' | 'agency' | 'single' | 'all';
+
 export interface TargetingConfig {
-  mode: 'all' | 'single';
+  mode: TargetingMode;
   locationId: string;
+  locationIds?: string[];
+  allowedHost?: string;
   subAccountLabel: string;
   applyToAgency: boolean;
   applyToLogin: boolean;
@@ -210,6 +214,21 @@ export interface TargetingConfig {
 export interface CustomCssConfig {
   code: string;
   scopeToTheme: boolean;
+}
+
+export interface AgencyStyleConfig {
+  brand: BrandConfig;
+  palette: PaletteConfig;
+  gradient: GradientConfig;
+  fontId: string;
+  layout: LayoutConfig;
+  menuStyle: MenuStyleConfig;
+  menuItems: MenuItemConfig[];
+  login: LoginConfig;
+  buttonsPrivacy: ButtonsPrivacyConfig;
+  customCss: CustomCssConfig;
+  applyToLogin: boolean;
+  applyToAgency: boolean;
 }
 
 export interface ThemeConfig {
@@ -305,6 +324,40 @@ export function extractLocationId(input: string): string {
   return '';
 }
 
+export function normalizeAgencyDomain(raw: string, fallback = ''): string {
+  const cleaned = String(raw ?? '')
+    .trim()
+    .replace(/^https?:\/\//i, '')
+    .split('/')[0]
+    .split('?')[0]
+    .split('#')[0]
+    .split(':')[0]
+    .replace(/\.+$/, '')
+    .trim()
+    .toLowerCase();
+  return cleaned || fallback;
+}
+
+export function normalizeLocationIds(rawIds: unknown): string[] {
+  if (!Array.isArray(rawIds)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of rawIds) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim();
+    if (!trimmed) continue;
+    const extracted = extractLocationId(trimmed);
+    const id =
+      extracted ||
+      (!trimmed.includes('://') && !/[\s/?#]/.test(trimmed) ? trimmed : '');
+    if (id && !seen.has(id)) {
+      seen.add(id);
+      result.push(id);
+    }
+  }
+  return result;
+}
+
 export function createDefaultThemeConfig(): ThemeConfig {
   return {
     schemaVersion: 1,
@@ -383,14 +436,65 @@ export function createDefaultThemeConfig(): ThemeConfig {
       mode: 'all',
       locationId: '',
       subAccountLabel: '',
-      applyToAgency: true,
-      applyToLogin: true,
+      applyToAgency: false,
+      applyToLogin: false,
       restrictToDomain: false,
     },
     customCss: {
       code: '',
       scopeToTheme: true,
     },
+  };
+}
+
+export function createDefaultAgencyConfig(): AgencyStyleConfig {
+  const defaults = createDefaultThemeConfig();
+  return {
+    brand: { ...defaults.brand },
+    palette: { ...defaults.palette },
+    gradient: { ...defaults.gradient },
+    fontId: defaults.fontId,
+    layout: { ...defaults.layout },
+    menuStyle: { ...defaults.menuStyle },
+    menuItems: defaults.menuItems.map((item) => ({ ...item })),
+    login: { ...defaults.login, enabled: true },
+    buttonsPrivacy: { ...defaults.buttonsPrivacy },
+    customCss: { ...defaults.customCss },
+    applyToLogin: false,
+    applyToAgency: false,
+  };
+}
+
+export function agencyConfigToThemeConfig(cfg: AgencyStyleConfig): ThemeConfig {
+  const defaults = createDefaultThemeConfig();
+  const loginEnabled = Boolean(cfg.applyToLogin && cfg.login.enabled);
+  const agencyEnabled = Boolean(cfg.applyToAgency);
+
+  return {
+    schemaVersion: 1,
+    id: 'agency-global',
+    name: 'Agency & Login',
+    templateId: 'agency-global',
+    brand: { ...cfg.brand },
+    palette: { ...cfg.palette },
+    gradient: { ...cfg.gradient },
+    fontId: cfg.fontId,
+    layout: { ...cfg.layout },
+    menuStyle: { ...cfg.menuStyle },
+    menuItems: cfg.menuItems.map((item) => ({ ...item })),
+    welcomeBanner: { ...defaults.welcomeBanner, enabled: false },
+    login: { ...cfg.login, enabled: loginEnabled },
+    opportunities: { ...defaults.opportunities, enabled: false },
+    buttonsPrivacy: { ...cfg.buttonsPrivacy },
+    targeting: {
+      mode: 'agency',
+      locationId: '',
+      subAccountLabel: '',
+      applyToAgency: agencyEnabled,
+      applyToLogin: loginEnabled,
+      restrictToDomain: false,
+    },
+    customCss: { ...cfg.customCss },
   };
 }
 
@@ -433,32 +537,29 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-export function parseThemeConfigJson(
-  raw: string
-): { ok: true; config: ThemeConfig } | { ok: false; error: string } {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return { ok: false, error: 'Invalid JSON syntax.' };
-  }
-
-  if (!isRecord(parsed)) {
-    return { ok: false, error: 'Theme JSON must be an object.' };
-  }
-
-  const defaults = createDefaultThemeConfig();
-
+function parseSharedThemeSections(
+  parsed: Record<string, unknown>,
+  defaults: ThemeConfig
+): Pick<
+  ThemeConfig,
+  | 'brand'
+  | 'palette'
+  | 'gradient'
+  | 'fontId'
+  | 'layout'
+  | 'menuStyle'
+  | 'menuItems'
+  | 'login'
+  | 'buttonsPrivacy'
+  | 'customCss'
+> {
   const brand = isRecord(parsed.brand) ? parsed.brand : {};
   const palette = isRecord(parsed.palette) ? parsed.palette : {};
   const gradient = isRecord(parsed.gradient) ? parsed.gradient : {};
   const layout = isRecord(parsed.layout) ? parsed.layout : {};
   const menuStyle = isRecord(parsed.menuStyle) ? parsed.menuStyle : {};
-  const welcomeBanner = isRecord(parsed.welcomeBanner) ? parsed.welcomeBanner : {};
   const login = isRecord(parsed.login) ? parsed.login : {};
-  const opportunities = isRecord(parsed.opportunities) ? parsed.opportunities : {};
   const buttonsPrivacy = isRecord(parsed.buttonsPrivacy) ? parsed.buttonsPrivacy : {};
-  const targeting = isRecord(parsed.targeting) ? parsed.targeting : {};
   const customCss = isRecord(parsed.customCss) ? parsed.customCss : {};
 
   let menuItems = defaults.menuItems;
@@ -483,17 +584,7 @@ export function parseThemeConfigJson(
     }
   }
 
-  const name = typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name.trim() : defaults.name;
-  const id =
-    typeof parsed.id === 'string' && parsed.id.trim()
-      ? slugifyThemeId(parsed.id)
-      : slugifyThemeId(name, defaults.id);
-
-  const config: ThemeConfig = {
-    schemaVersion: 1,
-    id,
-    name,
-    templateId: typeof parsed.templateId === 'string' ? parsed.templateId : defaults.templateId,
+  return {
     brand: {
       name: typeof brand.name === 'string' ? brand.name : defaults.brand.name,
       logoUrl: typeof brand.logoUrl === 'string' ? brand.logoUrl : defaults.brand.logoUrl,
@@ -600,6 +691,121 @@ export function parseThemeConfigJson(
           : defaults.menuStyle.activeIndicator,
     },
     menuItems,
+    login: {
+      enabled: typeof login.enabled === 'boolean' ? login.enabled : defaults.login.enabled,
+      layout:
+        typeof login.layout === 'string' ? (login.layout as LoginLayout) : defaults.login.layout,
+      headline: typeof login.headline === 'string' ? login.headline : defaults.login.headline,
+      subheadline:
+        typeof login.subheadline === 'string' ? login.subheadline : defaults.login.subheadline,
+      photoUrl: typeof login.photoUrl === 'string' ? login.photoUrl : defaults.login.photoUrl,
+      hideFooter:
+        typeof login.hideFooter === 'boolean' ? login.hideFooter : defaults.login.hideFooter,
+    },
+    buttonsPrivacy: {
+      buttonStyle:
+        buttonsPrivacy.buttonStyle === 'solid' ||
+        buttonsPrivacy.buttonStyle === 'gradient' ||
+        buttonsPrivacy.buttonStyle === 'outline' ||
+        buttonsPrivacy.buttonStyle === 'glass'
+          ? buttonsPrivacy.buttonStyle
+          : defaults.buttonsPrivacy.buttonStyle,
+      syncButtonWithPrimary:
+        typeof buttonsPrivacy.syncButtonWithPrimary === 'boolean'
+          ? buttonsPrivacy.syncButtonWithPrimary
+          : defaults.buttonsPrivacy.syncButtonWithPrimary,
+      buttonColor:
+        typeof buttonsPrivacy.buttonColor === 'string'
+          ? buttonsPrivacy.buttonColor
+          : defaults.buttonsPrivacy.buttonColor,
+      privacyEyeEnabled:
+        typeof buttonsPrivacy.privacyEyeEnabled === 'boolean'
+          ? buttonsPrivacy.privacyEyeEnabled
+          : defaults.buttonsPrivacy.privacyEyeEnabled,
+    },
+    customCss: {
+      code: typeof customCss.code === 'string' ? customCss.code : '',
+      scopeToTheme:
+        typeof customCss.scopeToTheme === 'boolean' ? customCss.scopeToTheme : true,
+    },
+  };
+}
+
+export function parseAgencyConfigJson(raw: string): AgencyStyleConfig {
+  const fallback = createDefaultAgencyConfig();
+  if (typeof raw !== 'string') return fallback;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+
+  if (!isRecord(parsed)) {
+    return fallback;
+  }
+
+  const defaults = createDefaultThemeConfig();
+  const shared = parseSharedThemeSections(parsed, defaults);
+
+  return {
+    ...shared,
+    applyToLogin:
+      typeof parsed.applyToLogin === 'boolean' ? parsed.applyToLogin : fallback.applyToLogin,
+    applyToAgency:
+      typeof parsed.applyToAgency === 'boolean' ? parsed.applyToAgency : fallback.applyToAgency,
+  };
+}
+
+export function parseThemeConfigJson(
+  raw: string
+): { ok: true; config: ThemeConfig } | { ok: false; error: string } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { ok: false, error: 'Invalid JSON syntax.' };
+  }
+
+  if (!isRecord(parsed)) {
+    return { ok: false, error: 'Theme JSON must be an object.' };
+  }
+
+  const defaults = createDefaultThemeConfig();
+  const shared = parseSharedThemeSections(parsed, defaults);
+
+  const welcomeBanner = isRecord(parsed.welcomeBanner) ? parsed.welcomeBanner : {};
+  const opportunities = isRecord(parsed.opportunities) ? parsed.opportunities : {};
+  const targeting = isRecord(parsed.targeting) ? parsed.targeting : {};
+
+  const name = typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name.trim() : defaults.name;
+  const id =
+    typeof parsed.id === 'string' && parsed.id.trim()
+      ? slugifyThemeId(parsed.id)
+      : slugifyThemeId(name, defaults.id);
+
+  const mode: TargetingMode =
+    targeting.mode === 'single' ||
+    targeting.mode === 'locations' ||
+    targeting.mode === 'agency' ||
+    targeting.mode === 'all'
+      ? targeting.mode
+      : 'all';
+  const parsedLocationIds = Array.isArray(targeting.locationIds)
+    ? normalizeLocationIds(targeting.locationIds)
+    : undefined;
+  const parsedAllowedHost =
+    typeof targeting.allowedHost === 'string' && targeting.allowedHost.trim()
+      ? normalizeAgencyDomain(targeting.allowedHost)
+      : undefined;
+
+  const config: ThemeConfig = {
+    schemaVersion: 1,
+    id,
+    name,
+    templateId: typeof parsed.templateId === 'string' ? parsed.templateId : defaults.templateId,
+    ...shared,
     welcomeBanner: {
       enabled:
         typeof welcomeBanner.enabled === 'boolean'
@@ -636,17 +842,6 @@ export function parseThemeConfigJson(
           ? welcomeBanner.photoUrl
           : defaults.welcomeBanner.photoUrl,
     },
-    login: {
-      enabled: typeof login.enabled === 'boolean' ? login.enabled : defaults.login.enabled,
-      layout:
-        typeof login.layout === 'string' ? (login.layout as LoginLayout) : defaults.login.layout,
-      headline: typeof login.headline === 'string' ? login.headline : defaults.login.headline,
-      subheadline:
-        typeof login.subheadline === 'string' ? login.subheadline : defaults.login.subheadline,
-      photoUrl: typeof login.photoUrl === 'string' ? login.photoUrl : defaults.login.photoUrl,
-      hideFooter:
-        typeof login.hideFooter === 'boolean' ? login.hideFooter : defaults.login.hideFooter,
-    },
     opportunities: {
       enabled:
         typeof opportunities.enabled === 'boolean'
@@ -670,31 +865,12 @@ export function parseThemeConfigJson(
           ? opportunities.progressiveStageColors
           : defaults.opportunities.progressiveStageColors,
     },
-    buttonsPrivacy: {
-      buttonStyle:
-        buttonsPrivacy.buttonStyle === 'solid' ||
-        buttonsPrivacy.buttonStyle === 'gradient' ||
-        buttonsPrivacy.buttonStyle === 'outline' ||
-        buttonsPrivacy.buttonStyle === 'glass'
-          ? buttonsPrivacy.buttonStyle
-          : defaults.buttonsPrivacy.buttonStyle,
-      syncButtonWithPrimary:
-        typeof buttonsPrivacy.syncButtonWithPrimary === 'boolean'
-          ? buttonsPrivacy.syncButtonWithPrimary
-          : defaults.buttonsPrivacy.syncButtonWithPrimary,
-      buttonColor:
-        typeof buttonsPrivacy.buttonColor === 'string'
-          ? buttonsPrivacy.buttonColor
-          : defaults.buttonsPrivacy.buttonColor,
-      privacyEyeEnabled:
-        typeof buttonsPrivacy.privacyEyeEnabled === 'boolean'
-          ? buttonsPrivacy.privacyEyeEnabled
-          : defaults.buttonsPrivacy.privacyEyeEnabled,
-    },
     targeting: {
-      mode: targeting.mode === 'single' ? 'single' : 'all',
+      mode,
       locationId:
         typeof targeting.locationId === 'string' ? extractLocationId(targeting.locationId) : '',
+      ...(parsedLocationIds ? { locationIds: parsedLocationIds } : {}),
+      ...(parsedAllowedHost ? { allowedHost: parsedAllowedHost } : {}),
       subAccountLabel:
         typeof targeting.subAccountLabel === 'string' ? targeting.subAccountLabel : '',
       applyToAgency:
@@ -709,11 +885,6 @@ export function parseThemeConfigJson(
         typeof targeting.restrictToDomain === 'boolean'
           ? targeting.restrictToDomain
           : defaults.targeting.restrictToDomain,
-    },
-    customCss: {
-      code: typeof customCss.code === 'string' ? customCss.code : '',
-      scopeToTheme:
-        typeof customCss.scopeToTheme === 'boolean' ? customCss.scopeToTheme : true,
     },
   };
 

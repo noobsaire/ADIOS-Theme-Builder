@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { AGENCY_BRAND } from '../../config/agencyBrand';
 import {
+  agencyConfigToThemeConfig,
   applyTemplatePreservingIdentity,
+  createDefaultAgencyConfig,
   createDefaultThemeConfig,
   DEFAULT_MENU_ITEMS,
   extractLocationId,
   FONT_OPTIONS,
+  parseAgencyConfigJson,
   parseThemeConfigJson,
   slugifyThemeId,
 } from '../schema';
@@ -107,5 +111,66 @@ describe('templates and constants', () => {
     expect(GRADIENT_PRESETS.length).toBe(8);
     expect(FONT_OPTIONS.length).toBe(7);
     expect(DEFAULT_MENU_ITEMS.length).toBe(15);
+  });
+
+  it('defaults theme targeting applyToAgency/applyToLogin to false and brand domain to app.ad-ios.com', () => {
+    expect(AGENCY_BRAND.defaultDomain).toBe('app.ad-ios.com');
+    expect(AGENCY_BRAND.defaultAgencySlug).toBe('ad-ios');
+
+    const defaults = createDefaultThemeConfig();
+    expect(defaults.targeting.applyToAgency).toBe(false);
+    expect(defaults.targeting.applyToLogin).toBe(false);
+    expect(defaults.brand.domain).toBe('app.ad-ios.com');
+  });
+
+  it('creates, parses, and converts AgencyStyleConfig safely', () => {
+    const agency = createDefaultAgencyConfig();
+    expect(agency.applyToLogin).toBe(false);
+    expect(agency.applyToAgency).toBe(false);
+    expect(agency.login.enabled).toBe(true);
+    expect(agency.brand.domain).toBe('app.ad-ios.com');
+    expect(agency.menuItems.length).toBe(DEFAULT_MENU_ITEMS.length);
+
+    // Falls back safely on malformed or non-object JSON
+    expect(parseAgencyConfigJson('{bad json')).toEqual(createDefaultAgencyConfig());
+    expect(parseAgencyConfigJson('[]')).toEqual(createDefaultAgencyConfig());
+    expect(parseAgencyConfigJson('"hello"')).toEqual(createDefaultAgencyConfig());
+
+    // Round-trips cleanly with partial + full fields
+    agency.brand.name = 'Apex Digital';
+    agency.brand.domain = 'crm.apexdigital.com';
+    agency.palette.primary = '#0EA5E9';
+    agency.applyToLogin = true;
+    agency.applyToAgency = true;
+    agency.login.headline = 'Welcome to Apex';
+
+    const roundTripped = parseAgencyConfigJson(JSON.stringify(agency));
+    expect(roundTripped.brand.name).toBe('Apex Digital');
+    expect(roundTripped.brand.domain).toBe('crm.apexdigital.com');
+    expect(roundTripped.palette.primary).toBe('#0EA5E9');
+    expect(roundTripped.applyToLogin).toBe(true);
+    expect(roundTripped.applyToAgency).toBe(true);
+    expect(roundTripped.login.headline).toBe('Welcome to Apex');
+
+    // Maps to synthetic ThemeConfig with id 'agency-global'
+    const syntheticEnabled = agencyConfigToThemeConfig(roundTripped);
+    expect(syntheticEnabled.id).toBe('agency-global');
+    expect(syntheticEnabled.targeting.mode).toBe('agency');
+    expect(syntheticEnabled.targeting.applyToLogin).toBe(true);
+    expect(syntheticEnabled.targeting.applyToAgency).toBe(true);
+    expect(syntheticEnabled.login.enabled).toBe(true);
+
+    // When login.enabled is false, targeting.applyToLogin and login.enabled become false even if applyToLogin is true
+    const loginDisabled = {
+      ...roundTripped,
+      applyToLogin: true,
+      applyToAgency: false,
+      login: { ...roundTripped.login, enabled: false },
+    };
+    const syntheticDisabled = agencyConfigToThemeConfig(loginDisabled);
+    expect(syntheticDisabled.id).toBe('agency-global');
+    expect(syntheticDisabled.targeting.applyToLogin).toBe(false);
+    expect(syntheticDisabled.targeting.applyToAgency).toBe(false);
+    expect(syntheticDisabled.login.enabled).toBe(false);
   });
 });

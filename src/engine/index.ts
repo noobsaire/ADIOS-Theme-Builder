@@ -66,3 +66,4 @@ export * from './hash';
 export * from './compileCss';
 export * from './compileJs';
 export * from './compileHostedJs';
+export { AGENCY_BRAND } from '../config/agencyBrand';

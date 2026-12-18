@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createDefaultThemeConfig } from '../schema';
+import { createDefaultAgencyConfig, createDefaultThemeConfig } from '../schema';
 import { computeThemeTokens } from '../colorEngine';
 import {
   buildLoaderSnippet,
   buildRuntimeThemePayload,
+  compileAgencyBundle,
   compileHostedScript,
   compileTheme,
   compileThemeBundle,
@@ -1634,5 +1635,571 @@ describe('Controller lifecycle: narrow observer, destroy, and source-scoped regi
     expect(smoothCss).toContain('translateY(-2px)');
     expect(smoothCss).toContain('translateX(3px)');
     expect(smoothCss).toContain('scale(0.98)');
+  });
+});
+
+function createMemoryStorage(initial: Record<string, string> = {}) {
+  const map = new Map<string, string>(Object.entries(initial));
+  return {
+    get length() {
+      return map.size;
+    },
+    key(index: number) {
+      return Array.from(map.keys())[index] ?? null;
+    },
+    getItem(k: string) {
+      return map.get(k) ?? null;
+    },
+    setItem(k: string, v: string) {
+      map.set(k, String(v));
+    },
+    removeItem(k: string) {
+      map.delete(k);
+    },
+    has(k: string) {
+      return map.has(k);
+    },
+    keys() {
+      return Array.from(map.keys());
+    },
+  };
+}
+
+describe('compileAgencyBundle, explicit-location targeting, hostname gate, and 0-theme reset', () => {
+  it('compiles explicit locationThemes + agencyConfig, enforces unique locationIds, gates *.gohighlevel.com, and prunes stale localStorage caches', () => {
+    const t1 = createDefaultThemeConfig();
+    t1.id = 'thm-alpha';
+    t1.name = 'Alpha Theme';
+    t1.palette.primary = '#2563EB';
+
+    const t2 = createDefaultThemeConfig();
+    t2.id = 'thm-beta';
+    t2.name = 'Beta Theme';
+    t2.palette.primary = '#059669';
+
+    const agencyConfig = createDefaultAgencyConfig();
+    agencyConfig.applyToLogin = true;
+    agencyConfig.applyToAgency = false;
+    agencyConfig.login.enabled = true;
+    agencyConfig.brand.domain = 'app.ad-ios.com';
+
+    // Duplicate locationId across two locationThemes must throw
+    expect(() =>
+      compileAgencyBundle({
+        slug: 'ad-ios',
+        agencyDomain: 'app.ad-ios.com',
+        locationThemes: [
+          { theme: t1, locationIds: ['LOC_1', 'LOC_DUP'] },
+          { theme: t2, locationIds: ['LOC_DUP'] },
+        ],
+        agencyConfig,
+      })
+    ).toThrow(/LOC_DUP/);
+
+    const bundle = compileAgencyBundle(
+      {
+        slug: 'ad-ios',
+        agencyDomain: 'https://App.Ad-Ios.com:443/v2',
+        locationThemes: [
+          { theme: t1, locationIds: [' LOC_1 ', 'LOC_1', 'LOC_2'] },
+          { theme: t2, locationIds: ['LOC_3'] },
+        ],
+        agencyConfig,
+      },
+      { compact: true, origin: 'https://themes.ad-ios.com' }
+    );
+
+    expect(bundle.slug).toBe('ad-ios');
+    expect(bundle.filename).toBe('ad-ios.js');
+    expect(bundle.runtimeFilename).toMatch(/^ad-ios\.runtime\.[a-f0-9]{12}\.js$/);
+    expect(bundle.themeAssets.map((a) => a.key)).toEqual(['thm-alpha', 'thm-beta', 'agency-global']);
+    expect(bundle.targetSummary).toContain('3 sub-accounts');
+    expect(bundle.targetSummary).toContain('2 themes');
+    expect(bundle.targetSummary).toContain('Login active');
+    expect(() => new Function(bundle.loaderJs)).not.toThrow();
+    expect(() => new Function(bundle.runtimeJs)).not.toThrow();
+
+    // Evaluate compiled runtime in mocked browser environment
+    const html = createMockEl('html');
+    const head = createMockEl('head');
+    const body = createMockEl('body');
+    const app = createMockEl('div', { id: 'app' });
+    body.appendChild(app);
+    html.appendChild(head);
+    html.appendChild(body);
+
+    const hostedStyle = createMockEl('style', {
+      id: 'adios-hosted-css-ad-ios',
+      attrs: { 'data-css-hash': 'stalehash' },
+    });
+    head.appendChild(hostedStyle);
+
+    const mockDoc = {
+      documentElement: html,
+      head,
+      body,
+      currentScript: null,
+      getElementById: (id: string) => (html.id === id ? html : html.querySelector('#' + id)),
+      createElement: (tag: string) => createMockEl(tag),
+      querySelector: (sel: string) => html.querySelector(sel),
+      querySelectorAll: (sel: string) => html.querySelectorAll(sel),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+
+    const mockWindow: Record<string, unknown> = {
+      location: { hostname: 'app.ad-ios.com', pathname: '/v2/location/LOC_1/dashboard', search: '' },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      getComputedStyle: () => ({ backgroundColor: 'rgb(0,0,0)', color: 'rgb(255,255,255)' }),
+      console: { group: () => {}, log: () => {}, table: () => {}, groupEnd: () => {}, warn: () => {} },
+    };
+
+    const storage = createMemoryStorage({
+      'adios_active_theme_loc:LOC_UNASSIGNED': 'removed-theme',
+      'adios_theme_cache_ad-ios_removed-theme': '{"hash":"old","css":"body{}"}',
+      'adios_theme_cache_ad-ios_thm-alpha': '{"hash":"old","css":"body{}"}',
+    });
+    const session = createMemoryStorage();
+    const mockHistory = { pushState: () => {}, replaceState: () => {} };
+    class MockMutationObserver {
+      observe() {}
+      disconnect() {}
+      takeRecords() {
+        return [];
+      }
+    }
+
+    new Function(
+      'window',
+      'document',
+      'history',
+      'localStorage',
+      'sessionStorage',
+      'MutationObserver',
+      'console',
+      bundle.runtimeJs
+    )(mockWindow, mockDoc, mockHistory, storage, session, MockMutationObserver, mockWindow.console);
+
+    const ctrl = mockWindow.__ADIOS_THEME_CONTROLLER__ as {
+      evaluate: () => void;
+    };
+
+    // LOC_1 on app.ad-ios.com -> thm-alpha + stale removedKey pruned
+    expect(html.getAttribute('data-ag-theme')).toBe('thm-alpha');
+    expect(html.getAttribute('data-ag-scope')).toBe('location');
+    expect(storage.getItem('adios_active_theme_loc:LOC_1')).toBe('thm-alpha');
+    expect(storage.has('adios_theme_cache_ad-ios_removed-theme')).toBe(false);
+    expect(storage.has('adios_theme_cache_ad-ios_thm-alpha')).toBe(true);
+
+    // LOC_2 -> thm-alpha; LOC_3 -> thm-beta
+    (mockWindow.location as { pathname: string }).pathname = '/v2/location/LOC_2/dashboard';
+    ctrl.evaluate();
+    expect(html.getAttribute('data-ag-theme')).toBe('thm-alpha');
+
+    (mockWindow.location as { pathname: string }).pathname = '/v2/location/LOC_3/dashboard';
+    ctrl.evaluate();
+    expect(html.getAttribute('data-ag-theme')).toBe('thm-beta');
+
+    // Unassigned location -> native GHL + clears active theme key + unmounts hosted style
+    (mockWindow.location as { pathname: string }).pathname = '/v2/location/LOC_UNASSIGNED/dashboard';
+    ctrl.evaluate();
+    expect(html.getAttribute('data-ag-theme')).toBeNull();
+    expect(html.getAttribute('data-ag-scope')).toBeNull();
+    expect(html.getAttribute('data-ag-topbar')).toBeNull();
+    expect(storage.has('adios_active_theme_loc:LOC_UNASSIGNED')).toBe(false);
+    expect(mockDoc.getElementById('adios-hosted-css-ad-ios')).toBeNull();
+
+    // /agency_dashboard with applyToAgency: false -> native GHL
+    (mockWindow.location as { pathname: string }).pathname = '/agency_dashboard';
+    ctrl.evaluate();
+    expect(html.getAttribute('data-ag-theme')).toBeNull();
+
+    // /login on app.ad-ios.com -> agency-global
+    (mockWindow.location as { pathname: string }).pathname = '/login';
+    ctrl.evaluate();
+    expect(html.getAttribute('data-ag-theme')).toBe('agency-global');
+    expect(html.getAttribute('data-ag-scope')).toBe('login');
+
+    // Hard GoHighLevel hostname safety gate (escape hatch, including trailing-dot FQDNs)
+    for (const blocked of [
+      { hostname: 'app.gohighlevel.com', pathname: '/v2/location/LOC_1/dashboard' },
+      { hostname: 'app.gohighlevel.com.', pathname: '/v2/location/LOC_1/dashboard' },
+      { hostname: 'app.gohighlevel.com', pathname: '/login' },
+      { hostname: 'app.gohighlevel.com.', pathname: '/login' },
+      { hostname: 'sub.gohighlevel.com', pathname: '/v2/location/LOC_1/dashboard' },
+      { hostname: 'sub.gohighlevel.com.', pathname: '/v2/location/LOC_1/dashboard' },
+      { hostname: 'other-domain.example.com', pathname: '/v2/location/LOC_1/dashboard' },
+    ]) {
+      (mockWindow.location as { hostname: string; pathname: string }).hostname = blocked.hostname;
+      (mockWindow.location as { hostname: string; pathname: string }).pathname = blocked.pathname;
+      ctrl.evaluate();
+      expect(html.getAttribute('data-ag-theme'), `${blocked.hostname}${blocked.pathname}`).toBeNull();
+    }
+
+    // Trailing-dot FQDN on allowedHost still activates the white-label theme
+    (mockWindow.location as { hostname: string; pathname: string }).hostname = 'app.ad-ios.com.';
+    (mockWindow.location as { hostname: string; pathname: string }).pathname = '/v2/location/LOC_1/dashboard';
+    ctrl.evaluate();
+    expect(html.getAttribute('data-ag-theme')).toBe('thm-alpha');
+
+    // Hosted loader snippet also strips trailing dots before checking *.gohighlevel.com
+    const ghlJsSnippet = buildLoaderSnippet({
+      origin: 'https://themes.ad-ios.com',
+      slug: 'ad-ios',
+      style: 'ghl-js',
+    });
+    const runSnippetWithHost = (hostname: string) => {
+      const sHtml = createMockEl('html');
+      const sHead = createMockEl('head');
+      sHtml.appendChild(sHead);
+      const sDoc = {
+        documentElement: sHtml,
+        head: sHead,
+        getElementById: (id: string) => (sHtml.id === id ? sHtml : sHtml.querySelector('#' + id)),
+        createElement: (tag: string) => createMockEl(tag),
+        querySelector: (sel: string) => sHtml.querySelector(sel),
+      };
+      const sWin: Record<string, unknown> = {
+        location: { hostname, pathname: '/v2/location/LOC_1/dashboard' },
+      };
+      const sStorage = createMemoryStorage({
+        'adios_active_theme_loc:LOC_1': 'thm-alpha',
+        'adios_theme_cache_ad-ios_thm-alpha': JSON.stringify({ hash: 'h1', css: 'body{}', fontUrls: [] }),
+      });
+      new Function('window', 'document', 'localStorage', ghlJsSnippet)(sWin, sDoc, sStorage);
+      return {
+        themeAttr: sHtml.getAttribute('data-ag-theme'),
+        styleInjected: Boolean(sDoc.getElementById('adios-hosted-css-ad-ios')),
+      };
+    };
+
+    expect(runSnippetWithHost('app.gohighlevel.com.')).toEqual({
+      themeAttr: null,
+      styleInjected: false,
+    });
+    expect(runSnippetWithHost('app.ad-ios.com.')).toEqual({
+      themeAttr: 'thm-alpha',
+      styleInjected: true,
+    });
+  });
+
+  it('supports 0-theme reset in compileAgencyBundle and compileHostedScript and resets already-themed DOM + localStorage', () => {
+    const agencyOff = createDefaultAgencyConfig();
+    agencyOff.applyToLogin = false;
+    agencyOff.applyToAgency = false;
+
+    const resetBundle = compileAgencyBundle({
+      slug: 'ad-ios',
+      agencyDomain: 'app.ad-ios.com',
+      locationThemes: [],
+      agencyConfig: agencyOff,
+    });
+
+    expect(resetBundle.themeAssets).toEqual([]);
+    expect(resetBundle.sidecarCss).toBe('');
+    expect(resetBundle.cssBytes).toBe(0);
+    expect(resetBundle.targetSummary).toContain('0 sub-accounts');
+    expect(resetBundle.runtimeJs).toContain('register(');
+    expect(() => new Function(resetBundle.loaderJs)).not.toThrow();
+    expect(() => new Function(resetBundle.runtimeJs)).not.toThrow();
+
+    const hostedEmpty = compileHostedScript([], { slug: 'ad-ios' });
+    expect(hostedEmpty.themeAssets).toEqual([]);
+    expect(hostedEmpty.sidecarCss).toBe('');
+    expect(hostedEmpty.targetSummary).toContain('0 sub-accounts');
+
+    // Pre-themed DOM + localStorage must cleanly reset to native GHL
+    const html = createMockEl('html', {
+      attrs: {
+        'data-ag-theme': 'thm-alpha',
+        'data-ag-scope': 'location',
+        'data-ag-topbar': 'true',
+      },
+    });
+    const head = createMockEl('head');
+    const body = createMockEl('body');
+    const staleStyle = createMockEl('style', { id: 'adios-hosted-css-ad-ios' });
+    const staleBanner = createMockEl('div', { id: 'adios-welcome-banner' });
+    head.appendChild(staleStyle);
+    body.appendChild(staleBanner);
+    html.appendChild(head);
+    html.appendChild(body);
+
+    const mockDoc = {
+      documentElement: html,
+      head,
+      body,
+      currentScript: null,
+      getElementById: (id: string) => (html.id === id ? html : html.querySelector('#' + id)),
+      createElement: (tag: string) => createMockEl(tag),
+      querySelector: (sel: string) => html.querySelector(sel),
+      querySelectorAll: (sel: string) => html.querySelectorAll(sel),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+    const mockWindow: Record<string, unknown> = {
+      location: { hostname: 'app.ad-ios.com', pathname: '/v2/location/LOC_1/dashboard', search: '' },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      getComputedStyle: () => ({ backgroundColor: 'rgb(0,0,0)', color: 'rgb(255,255,255)' }),
+      console: { group: () => {}, log: () => {}, table: () => {}, groupEnd: () => {}, warn: () => {} },
+    };
+    const storage = createMemoryStorage({
+      'adios_active_theme_loc:LOC_1': 'thm-alpha',
+      'adios_theme_cache_ad-ios_thm-alpha': '{"hash":"abc","css":"body{}"}',
+    });
+    const session = createMemoryStorage();
+    const mockHistory = { pushState: () => {}, replaceState: () => {} };
+    class MockMutationObserver {
+      observe() {}
+      disconnect() {}
+      takeRecords() {
+        return [];
+      }
+    }
+
+    new Function(
+      'window',
+      'document',
+      'history',
+      'localStorage',
+      'sessionStorage',
+      'MutationObserver',
+      'console',
+      resetBundle.runtimeJs
+    )(mockWindow, mockDoc, mockHistory, storage, session, MockMutationObserver, mockWindow.console);
+
+    expect(html.getAttribute('data-ag-theme')).toBeNull();
+    expect(html.getAttribute('data-ag-scope')).toBeNull();
+    expect(html.getAttribute('data-ag-topbar')).toBeNull();
+    expect(mockDoc.getElementById('adios-hosted-css-ad-ios')).toBeNull();
+    expect(mockDoc.getElementById('adios-welcome-banner')).toBeNull();
+    expect(storage.has('adios_active_theme_loc:LOC_1')).toBe(false);
+    expect(storage.has('adios_theme_cache_ad-ios_thm-alpha')).toBe(false);
+  });
+
+  it('activates agency-global on /agency_dashboard only when applyToAgency is true, never leaks onto locations, and gates legacy themes on *.gohighlevel.com', () => {
+    const agencyOn = createDefaultAgencyConfig();
+    agencyOn.applyToAgency = true;
+    agencyOn.applyToLogin = false;
+
+    const bundle = compileAgencyBundle({
+      slug: 'ad-ios',
+      agencyDomain: 'app.ad-ios.com',
+      locationThemes: [],
+      agencyConfig: agencyOn,
+    });
+
+    expect(bundle.themeAssets.map((a) => a.key)).toEqual(['agency-global']);
+    expect(bundle.targetSummary).toContain('0 sub-accounts');
+    expect(bundle.targetSummary).toContain('Agency active');
+
+    const html = createMockEl('html');
+    const head = createMockEl('head');
+    const body = createMockEl('body');
+    html.appendChild(head);
+    html.appendChild(body);
+
+    const mockDoc = {
+      documentElement: html,
+      head,
+      body,
+      currentScript: null,
+      getElementById: (id: string) => (html.id === id ? html : html.querySelector('#' + id)),
+      createElement: (tag: string) => createMockEl(tag),
+      querySelector: (sel: string) => html.querySelector(sel),
+      querySelectorAll: (sel: string) => html.querySelectorAll(sel),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+    const mockWindow: Record<string, unknown> = {
+      location: { hostname: 'app.ad-ios.com', pathname: '/agency_dashboard', search: '' },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      getComputedStyle: () => ({ backgroundColor: 'rgb(0,0,0)', color: 'rgb(255,255,255)' }),
+      console: { group: () => {}, log: () => {}, table: () => {}, groupEnd: () => {}, warn: () => {} },
+    };
+    const storage = createMemoryStorage();
+    const session = createMemoryStorage();
+    const mockHistory = { pushState: () => {}, replaceState: () => {} };
+    class MockMutationObserver {
+      observe() {}
+      disconnect() {}
+      takeRecords() {
+        return [];
+      }
+    }
+
+    new Function(
+      'window',
+      'document',
+      'history',
+      'localStorage',
+      'sessionStorage',
+      'MutationObserver',
+      'console',
+      bundle.runtimeJs
+    )(mockWindow, mockDoc, mockHistory, storage, session, MockMutationObserver, mockWindow.console);
+
+    const ctrl = mockWindow.__ADIOS_THEME_CONTROLLER__ as {
+      register: (list: unknown[], opts?: { replace?: boolean }) => void;
+      evaluate: () => void;
+    };
+
+    expect(html.getAttribute('data-ag-theme')).toBe('agency-global');
+    expect(html.getAttribute('data-ag-scope')).toBe('agency');
+
+    // Login stays native when applyToLogin is false
+    (mockWindow.location as { pathname: string }).pathname = '/login';
+    ctrl.evaluate();
+    expect(html.getAttribute('data-ag-theme')).toBeNull();
+
+    // Location stays native (agency-global never leaks to locations)
+    (mockWindow.location as { pathname: string }).pathname = '/v2/location/LOC_1/dashboard';
+    ctrl.evaluate();
+    expect(html.getAttribute('data-ag-theme')).toBeNull();
+
+    // gohighlevel.com blocks agency-global too
+    (mockWindow.location as { hostname: string; pathname: string }).hostname = 'app.gohighlevel.com';
+    (mockWindow.location as { pathname: string }).pathname = '/agency_dashboard';
+    ctrl.evaluate();
+    expect(html.getAttribute('data-ag-theme')).toBeNull();
+
+    // Direct mode: 'locations' on ThemeConfig works via buildRuntimeThemePayload + compileTheme
+    const locCfg = createDefaultThemeConfig();
+    locCfg.id = 'direct-loc';
+    locCfg.targeting.mode = 'locations';
+    locCfg.targeting.locationIds = ['LOC_DIRECT_1', 'LOC_DIRECT_2'];
+    const directOut = compileTheme(locCfg);
+    new Function(
+      'window',
+      'document',
+      'history',
+      'localStorage',
+      'sessionStorage',
+      'MutationObserver',
+      'console',
+      directOut.js
+    )(mockWindow, mockDoc, mockHistory, storage, session, MockMutationObserver, mockWindow.console);
+
+    // Still blocked on app.gohighlevel.com
+    (mockWindow.location as { hostname: string; pathname: string }).hostname = 'app.gohighlevel.com';
+    (mockWindow.location as { pathname: string }).pathname = '/v2/location/LOC_DIRECT_1/dashboard';
+    ctrl.evaluate();
+    expect(html.getAttribute('data-ag-theme')).toBeNull();
+
+    // Matches on white-label host for LOC_DIRECT_2, clears for LOC_OTHER
+    (mockWindow.location as { hostname: string; pathname: string }).hostname = 'app.ad-ios.com';
+    (mockWindow.location as { pathname: string }).pathname = '/v2/location/LOC_DIRECT_2/dashboard';
+    ctrl.evaluate();
+    expect(html.getAttribute('data-ag-theme')).toBe('direct-loc');
+
+    (mockWindow.location as { pathname: string }).pathname = '/v2/location/LOC_OTHER/dashboard';
+    ctrl.evaluate();
+    expect(html.getAttribute('data-ag-theme')).toBeNull();
+  });
+
+  it('classifies /login as login scope and activates agency-global even when AppUtils.Utilities.getCurrentLocation resolves a sub-account ID', async () => {
+    const locTheme = createDefaultThemeConfig();
+    locTheme.id = 'thm-alpha';
+    locTheme.name = 'Alpha';
+
+    const agencyOn = createDefaultAgencyConfig();
+    agencyOn.applyToLogin = true;
+    agencyOn.applyToAgency = false;
+    agencyOn.login.enabled = true;
+
+    const bundle = compileAgencyBundle({
+      slug: 'ad-ios',
+      agencyDomain: 'app.ad-ios.com',
+      locationThemes: [{ theme: locTheme, locationIds: ['LOC_1'] }],
+      agencyConfig: agencyOn,
+    });
+
+    const html = createMockEl('html');
+    const head = createMockEl('head');
+    const body = createMockEl('body');
+    html.appendChild(head);
+    html.appendChild(body);
+
+    const mockDoc = {
+      documentElement: html,
+      head,
+      body,
+      currentScript: null,
+      getElementById: (id: string) => (html.id === id ? html : html.querySelector('#' + id)),
+      createElement: (tag: string) => createMockEl(tag),
+      querySelector: (sel: string) => html.querySelector(sel),
+      querySelectorAll: (sel: string) => html.querySelectorAll(sel),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+
+    let currentRoutePath = '/login';
+    let getCurrentLocationCalls = 0;
+    const mockWindow: Record<string, unknown> = {
+      location: { hostname: 'app.ad-ios.com', pathname: '/login', search: '' },
+      AppUtils: {
+        RouteHelper: {
+          getCurrentRoute: () => ({ path: currentRoutePath, fullPath: currentRoutePath }),
+        },
+        Utilities: {
+          getCurrentLocation: () => {
+            getCurrentLocationCalls += 1;
+            return Promise.resolve({ id: 'LOC_1' });
+          },
+        },
+      },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      getComputedStyle: () => ({ backgroundColor: 'rgb(0,0,0)', color: 'rgb(255,255,255)' }),
+      console: { group: () => {}, log: () => {}, table: () => {}, groupEnd: () => {}, warn: () => {} },
+    };
+    const storage = createMemoryStorage();
+    const session = createMemoryStorage();
+    const mockHistory = { pushState: () => {}, replaceState: () => {} };
+    class MockMutationObserver {
+      observe() {}
+      disconnect() {}
+      takeRecords() {
+        return [];
+      }
+    }
+
+    new Function(
+      'window',
+      'document',
+      'history',
+      'localStorage',
+      'sessionStorage',
+      'MutationObserver',
+      'console',
+      bundle.runtimeJs
+    )(mockWindow, mockDoc, mockHistory, storage, session, MockMutationObserver, mockWindow.console);
+
+    // Flush microtasks in case getCurrentLocation resolved asynchronously
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(getCurrentLocationCalls).toBe(0);
+    expect(html.getAttribute('data-ag-theme')).toBe('agency-global');
+    expect(html.getAttribute('data-ag-scope')).toBe('login');
+
+    // Navigating to a sub-account route activates LOC_1's theme, then returning to /login restores agency-global
+    const ctrl = mockWindow.__ADIOS_THEME_CONTROLLER__ as { evaluate: () => void };
+    currentRoutePath = '/v2/location/LOC_1/dashboard';
+    (mockWindow.location as { pathname: string }).pathname = currentRoutePath;
+    ctrl.evaluate();
+    await Promise.resolve();
+    expect(html.getAttribute('data-ag-theme')).toBe('thm-alpha');
+    expect(html.getAttribute('data-ag-scope')).toBe('location');
+
+    currentRoutePath = '/login';
+    (mockWindow.location as { pathname: string }).pathname = '/login';
+    ctrl.evaluate();
+    await Promise.resolve();
+    expect(html.getAttribute('data-ag-theme')).toBe('agency-global');
+    expect(html.getAttribute('data-ag-scope')).toBe('login');
   });
 });

@@ -4,15 +4,29 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-
-const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
-const STABLE_JS_RE = /^[a-z0-9][a-z0-9-]{0,63}\.js$/;
-const STABLE_FILE_RE = /^[a-z0-9][a-z0-9-]{0,63}\.(?:js|css)$/;
-const IMMUTABLE_RUNTIME_RE = /^[a-z0-9][a-z0-9-]{0,63}\.runtime\.[a-f0-9]{12}\.js$/;
-const IMMUTABLE_THEME_CSS_RE = /^[a-z0-9][a-z0-9-]{0,63}\.[a-z0-9][a-z0-9-]{0,63}\.[a-f0-9]{12}\.css$/;
+import {
+  SLUG_RE,
+  STABLE_JS_RE,
+  belongsToSlugHashed,
+  buildDeploymentSummary,
+  isImmutableScriptFile,
+  isPublicScriptFile,
+  loadDefaultCompiler,
+  normalizeBaseUrl,
+  publishAgencyBundle,
+  writeHostedRelease,
+} from './agencyCompiler.mjs';
+import { fetchGhlLocations } from './ghlClient.mjs';
+import { createMemoryStore, createPgStore } from './store.mjs';
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
 const MAX_CODE_BYTES = 750 * 1024;      // 750 KB per file
+
+const EXPOSED_5XX_CODES = new Set([
+  'COMPILER_NOT_BUILT',
+  'COMPILER_INVALID',
+  'DB_NOT_CONFIGURED',
+]);
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -34,19 +48,6 @@ const COMPRESSIBLE_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.sv
 
 function shortSha256(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex').slice(0, 12);
-}
-
-function isImmutableScriptFile(filename) {
-  return IMMUTABLE_RUNTIME_RE.test(filename) || IMMUTABLE_THEME_CSS_RE.test(filename);
-}
-
-function isPublicScriptFile(filename) {
-  return STABLE_FILE_RE.test(filename) || isImmutableScriptFile(filename);
-}
-
-function belongsToSlugHashed(filename, slug) {
-  if (!filename.startsWith(`${slug}.`)) return false;
-  return isImmutableScriptFile(filename);
 }
 
 function gzipBuffer(buf) {
@@ -101,7 +102,12 @@ function readJsonBody(req) {
     req.on('end', () => {
       try {
         const raw = Buffer.concat(chunks).toString('utf8');
-        resolve(raw ? JSON.parse(raw) : {});
+        const parsed = raw ? JSON.parse(raw) : {};
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          reject(Object.assign(new Error('JSON body must be an object'), { status: 400 }));
+          return;
+        }
+        resolve(parsed);
       } catch {
         reject(Object.assign(new Error('Invalid JSON body'), { status: 400 }));
       }
@@ -110,20 +116,319 @@ function readJsonBody(req) {
   });
 }
 
-async function writeAtomic(dir, filename, buf) {
-  const targetPath = path.join(dir, filename);
-  const tmpPath = path.join(dir, `.${filename}.${Date.now()}.${Math.random().toString(16).slice(2, 8)}.tmp`);
-  await fs.writeFile(tmpPath, buf, { mode: 0o644 });
-  await fs.rename(tmpPath, targetPath);
+function buildSecretRedactor(secrets) {
+  const tokens = [];
+  for (const s of secrets) {
+    if (typeof s === 'string' && s.trim().length > 0) {
+      tokens.push(s.trim());
+    }
+  }
+  return function redact(text) {
+    let out = String(text || '');
+    for (const token of tokens) {
+      if (out.includes(token)) {
+        out = out.split(token).join('[REDACTED]');
+      }
+    }
+    return out;
+  };
 }
 
+/**
+ * Create the AD-IOS HTTP server hosting the builder SPA, authenticated `/api/*` routes,
+ * and public `/scripts/*` hosted assets.
+ */
 export function createAppServer(config = {}) {
+  const PORT = Number(config.port ?? process.env.PORT ?? 3000);
   const DIST_DIR = path.resolve(config.distDir || process.env.DIST_DIR || '/app/dist');
   const SCRIPTS_DIR = path.resolve(config.scriptsDir || process.env.SCRIPTS_DIR || '/data/scripts');
-  const PUBLIC_BASE_URL = (config.publicBaseUrl || process.env.PUBLIC_BASE_URL || 'https://themes.ad-ios.com').replace(/\/+$/, '');
+  const PUBLIC_BASE_URL = normalizeBaseUrl(
+    config.publicBaseUrl || process.env.PUBLIC_BASE_URL || 'https://themes.ad-ios.com'
+  );
+  const DATABASE_URL =
+    typeof config.databaseUrl === 'string'
+      ? config.databaseUrl.trim()
+      : (process.env.DATABASE_URL || '').trim();
+  const rawAgencyScriptSlug =
+    typeof config.agencyScriptSlug === 'string'
+      ? config.agencyScriptSlug
+      : process.env.AGENCY_SCRIPT_SLUG || '';
+  const AGENCY_SCRIPT_SLUG = rawAgencyScriptSlug.trim().toLowerCase() || 'ad-ios';
+  if (!SLUG_RE.test(AGENCY_SCRIPT_SLUG)) {
+    throw new Error(
+      `Invalid AGENCY_SCRIPT_SLUG "${AGENCY_SCRIPT_SLUG}": use lowercase letters, numbers, and hyphens (1-64 chars, starting with a letter or digit).`
+    );
+  }
+  const GHL_TOKEN =
+    typeof config.ghlToken === 'string'
+      ? config.ghlToken.trim()
+      : (process.env.GHL_PRIVATE_TOKEN || '').trim();
+  const GHL_COMPANY_ID =
+    typeof config.ghlCompanyId === 'string'
+      ? config.ghlCompanyId.trim()
+      : (process.env.GHL_COMPANY_ID || '').trim();
+  const fetchImpl = config.fetchImpl || globalThis.fetch;
+  const compilerOverride = config.compiler || null;
+
+  let dbPassword = '';
+  if (DATABASE_URL) {
+    try {
+      dbPassword = decodeURIComponent(new URL(DATABASE_URL).password || '');
+    } catch {
+      // Ignore malformed URL during redaction setup
+    }
+  }
+  const redactSecrets = buildSecretRedactor([GHL_TOKEN, DATABASE_URL, dbPassword]);
+
+  const store =
+    config.store ||
+    (DATABASE_URL
+      ? createPgStore(DATABASE_URL, { slug: AGENCY_SCRIPT_SLUG, ghlCompanyId: GHL_COMPANY_ID })
+      : createMemoryStore({ slug: AGENCY_SCRIPT_SLUG, ghlCompanyId: GHL_COMPANY_ID }));
+
+  let initPromise = null;
 
   async function ensureScriptsDir() {
     await fs.mkdir(SCRIPTS_DIR, { recursive: true });
+  }
+
+  async function init() {
+    if (!initPromise) {
+      initPromise = (async () => {
+        await ensureScriptsDir();
+        await store.init();
+      })().catch((err) => {
+        initPromise = null;
+        throw err;
+      });
+    }
+    return initPromise;
+  }
+
+  async function getCompiler() {
+    return compilerOverride || (await loadDefaultCompiler());
+  }
+
+  async function handleBootstrap(_req, res) {
+    const [agency, themes, locations, assignments] = await Promise.all([
+      store.getAgency(),
+      store.listThemes(),
+      store.listLocations(),
+      store.listAssignments(),
+    ]);
+    const deployment = await buildDeploymentSummary({
+      agency,
+      publicBaseUrl: PUBLIC_BASE_URL,
+      scriptsDir: SCRIPTS_DIR,
+      compiler: compilerOverride,
+    });
+    const ghlConfigured = Boolean(GHL_TOKEN && (GHL_COMPANY_ID || agency.ghlCompanyId));
+
+    return sendJson(res, 200, {
+      ok: true,
+      agency,
+      themes,
+      locations,
+      assignments,
+      deployment,
+      ghlConfigured,
+      storageMode: store.mode,
+      publicBaseUrl: PUBLIC_BASE_URL,
+    });
+  }
+
+  async function handleListThemes(_req, res) {
+    const themes = await store.listThemes();
+    return sendJson(res, 200, { ok: true, themes });
+  }
+
+  async function handleCreateTheme(req, res) {
+    const body = await readJsonBody(req);
+    const theme = await store.createTheme({ name: body.name, config: body.config });
+    return sendJson(res, 201, { ok: true, theme });
+  }
+
+  async function handleUpdateTheme(req, res, id) {
+    const body = await readJsonBody(req);
+    const theme = await store.updateTheme(id, { name: body.name, config: body.config });
+    return sendJson(res, 200, { ok: true, theme });
+  }
+
+  async function handleDeleteTheme(_req, res, id) {
+    const { deleted, affectedLocationIds } = await store.deleteTheme(id);
+    if (!deleted) {
+      return sendJson(res, 404, { ok: false, error: 'Theme not found.', code: 'NOT_FOUND' });
+    }
+
+    if (affectedLocationIds.length > 0) {
+      const compiler = await getCompiler();
+      const published = await publishAgencyBundle({
+        store,
+        scriptsDir: SCRIPTS_DIR,
+        publicBaseUrl: PUBLIC_BASE_URL,
+        compiler,
+        compact: true,
+      });
+      const assignments = await store.listAssignments();
+      return sendJson(res, 200, {
+        ok: true,
+        deleted: true,
+        affectedLocationIds,
+        redeployed: true,
+        deployment: published.deployment,
+        assignments,
+      });
+    }
+
+    return sendJson(res, 200, {
+      ok: true,
+      deleted: true,
+      affectedLocationIds,
+      redeployed: false,
+    });
+  }
+
+  async function handleImportThemesBulk(req, res) {
+    const body = await readJsonBody(req);
+    const { imported, skipped } = await store.importThemesBulk(body.themes);
+    const themes = await store.listThemes();
+    return sendJson(res, 200, { ok: true, imported, skipped, themes });
+  }
+
+  async function handleListLocations(_req, res) {
+    const locations = await store.listLocations();
+    return sendJson(res, 200, { ok: true, locations });
+  }
+
+  async function handleSyncLocations(_req, res) {
+    const agency = await store.getAgency();
+    const companyId = GHL_COMPANY_ID || agency.ghlCompanyId;
+
+    let fetched;
+    try {
+      fetched = await fetchGhlLocations({
+        token: GHL_TOKEN,
+        companyId,
+        fetchImpl,
+      });
+    } catch (err) {
+      const status = err && typeof err.status === 'number' ? err.status : 502;
+      const code = err && typeof err.code === 'string' ? err.code : 'GHL_SYNC_ERROR';
+      const message = redactSecrets(err?.message || 'Failed to sync locations from GoHighLevel.');
+      return sendJson(res, status, { ok: false, error: message, code });
+    }
+
+    const locations = await store.upsertSyncedLocations(fetched);
+    return sendJson(res, 200, {
+      ok: true,
+      syncedCount: fetched.length,
+      locations,
+    });
+  }
+
+  async function handleAddManualLocation(req, res) {
+    const body = await readJsonBody(req);
+    const location = await store.addManualLocation({
+      locationId: body.locationId,
+      name: body.name,
+      email: body.email,
+    });
+    const locations = await store.listLocations();
+    return sendJson(res, 201, { ok: true, location, locations });
+  }
+
+  async function handleGetAgency(_req, res) {
+    const agency = await store.getAgency();
+    const deployment = await buildDeploymentSummary({
+      agency,
+      publicBaseUrl: PUBLIC_BASE_URL,
+      scriptsDir: SCRIPTS_DIR,
+      compiler: compilerOverride,
+    });
+    return sendJson(res, 200, { ok: true, agency, deployment });
+  }
+
+  async function handleUpdateAgencyConfig(req, res) {
+    const body = await readJsonBody(req);
+    const agency = await store.updateAgencyConfig(body.agencyConfig);
+
+    if (body.deploy === true) {
+      const compiler = await getCompiler();
+      const published = await publishAgencyBundle({
+        store,
+        scriptsDir: SCRIPTS_DIR,
+        publicBaseUrl: PUBLIC_BASE_URL,
+        compiler,
+        compact: body.compact !== false,
+      });
+      return sendJson(res, 200, {
+        ok: true,
+        agency: published.agency,
+        deployed: true,
+        deployment: published.deployment,
+      });
+    }
+
+    return sendJson(res, 200, {
+      ok: true,
+      agency,
+      deployed: false,
+    });
+  }
+
+  async function handleDeployAgency(req, res) {
+    const body = await readJsonBody(req);
+    if (body.assignLocationIds !== undefined && !Array.isArray(body.assignLocationIds)) {
+      return sendJson(res, 400, {
+        ok: false,
+        error: 'assignLocationIds must be an array.',
+        code: 'INVALID_LOCATIONS',
+      });
+    }
+    if (body.unassignLocationIds !== undefined && !Array.isArray(body.unassignLocationIds)) {
+      return sendJson(res, 400, {
+        ok: false,
+        error: 'unassignLocationIds must be an array.',
+        code: 'INVALID_LOCATIONS',
+      });
+    }
+
+    const assignLocationIds = Array.isArray(body.assignLocationIds) ? body.assignLocationIds : [];
+    const unassignLocationIds = Array.isArray(body.unassignLocationIds)
+      ? body.unassignLocationIds
+      : [];
+
+    if (assignLocationIds.length > 0 || unassignLocationIds.length > 0) {
+      await store.applyAssignments({
+        themeId: body.themeId,
+        assignLocationIds,
+        unassignLocationIds,
+      });
+    }
+
+    const compiler = await getCompiler();
+    const published = await publishAgencyBundle({
+      store,
+      scriptsDir: SCRIPTS_DIR,
+      publicBaseUrl: PUBLIC_BASE_URL,
+      compiler,
+      compact: body.compact !== false,
+    });
+
+    const [themes, locations, assignments] = await Promise.all([
+      store.listThemes(),
+      store.listLocations(),
+      store.listAssignments(),
+    ]);
+
+    return sendJson(res, 200, {
+      ok: true,
+      agency: published.agency,
+      themes,
+      locations,
+      assignments,
+      deployment: published.deployment,
+    });
   }
 
   async function handleListScripts(_req, res) {
@@ -191,7 +496,8 @@ export function createAppServer(config = {}) {
     const slug = typeof body.slug === 'string' ? body.slug.trim().toLowerCase() : '';
     const loaderJs = typeof body.loaderJs === 'string' ? body.loaderJs : '';
     const runtimeJs = typeof body.runtimeJs === 'string' ? body.runtimeJs : '';
-    const runtimeHashClient = typeof body.runtimeHash === 'string' ? body.runtimeHash.trim().toLowerCase() : '';
+    const runtimeHashClient =
+      typeof body.runtimeHash === 'string' ? body.runtimeHash.trim().toLowerCase() : '';
     const themeAssetsRaw = Array.isArray(body.themeAssets) ? body.themeAssets : [];
     const sidecarCss = typeof body.sidecarCss === 'string' ? body.sidecarCss : '';
     const meta = body.meta && typeof body.meta === 'object' ? body.meta : {};
@@ -227,19 +533,13 @@ export function createAppServer(config = {}) {
       });
     }
 
-    if (themeAssetsRaw.length === 0) {
-      return sendJson(res, 400, {
-        ok: false,
-        error: 'At least one theme CSS asset is required.',
-      });
-    }
-
     const validatedThemes = [];
     const seenKeys = new Set();
     for (const item of themeAssetsRaw) {
       const key = item && typeof item.key === 'string' ? item.key.trim().toLowerCase() : '';
       const css = item && typeof item.css === 'string' ? item.css : '';
-      const clientHash = item && typeof item.cssHash === 'string' ? item.cssHash.trim().toLowerCase() : '';
+      const clientHash =
+        item && typeof item.cssHash === 'string' ? item.cssHash.trim().toLowerCase() : '';
       if (!SLUG_RE.test(key) || seenKeys.has(key)) {
         return sendJson(res, 400, {
           ok: false,
@@ -285,110 +585,34 @@ export function createAppServer(config = {}) {
     }
 
     const runtimeFilename = `${slug}.runtime.${runtimeHash}.js`;
-    const filename = `${slug}.js`;
-    const metaFilename = `${slug}.meta.json`;
-    const metaPath = path.join(SCRIPTS_DIR, metaFilename);
-
-    // Read previous metadata before writing so we can retain 1 prior release
-    let priorCurrentFiles = [];
-    try {
-      const prevMeta = JSON.parse(await fs.readFile(metaPath, 'utf8'));
-      if (Array.isArray(prevMeta.currentFiles)) {
-        priorCurrentFiles = prevMeta.currentFiles.filter((f) => typeof f === 'string');
-      } else {
-        if (typeof prevMeta.runtimeFilename === 'string' && prevMeta.runtimeFilename) {
-          priorCurrentFiles.push(prevMeta.runtimeFilename);
-        }
-        if (Array.isArray(prevMeta.themes)) {
-          for (const t of prevMeta.themes) {
-            if (t && typeof t.cssFilename === 'string') priorCurrentFiles.push(t.cssFilename);
-          }
-        }
-      }
-    } catch {
-      // First publish for this slug
-    }
-
-    // 1. Write all immutable hashed assets atomically first
-    await writeAtomic(SCRIPTS_DIR, runtimeFilename, runtimeBuf);
-    for (const t of validatedThemes) {
-      await writeAtomic(SCRIPTS_DIR, t.cssFilename, t.cssBuf);
-    }
-
-    // 2. Atomically update stable entry pointer (and optional sidecar CSS)
-    await writeAtomic(SCRIPTS_DIR, filename, loaderBuf);
-
-    let cssFilename = '';
-    let cssUrl = '';
-    let cssBytes = 0;
-    if (sidecarBuf.length > 0) {
-      cssFilename = `${slug}.css`;
-      cssUrl = `${PUBLIC_BASE_URL}/scripts/${cssFilename}`;
-      cssBytes = sidecarBuf.length;
-      await writeAtomic(SCRIPTS_DIR, cssFilename, sidecarBuf);
-    }
-
-    // 3. Retain previous release's hashed files; prune older orphans for this slug
-    const currentFiles = [runtimeFilename, ...validatedThemes.map((t) => t.cssFilename)];
-    const currentSet = new Set(currentFiles);
-    const previousFiles = priorCurrentFiles.filter((f) => !currentSet.has(f));
-    const keepSet = new Set([...currentFiles, ...previousFiles]);
-
-    const allEntries = await fs.readdir(SCRIPTS_DIR);
-    for (const entry of allEntries) {
-      if (belongsToSlugHashed(entry, slug) && !keepSet.has(entry)) {
-        await fs.unlink(path.join(SCRIPTS_DIR, entry)).catch(() => {});
-      }
-    }
-
-    const updatedAt = new Date().toISOString();
-    const themesMeta = validatedThemes.map((t) => ({
-      key: t.key,
-      name: t.name,
-      cssFilename: t.cssFilename,
-      cssUrl: t.cssUrl,
-      cssHash: t.cssHash,
-      cssBytes: t.cssBytes,
-    }));
-
-    const metaRecord = {
+    const release = await writeHostedRelease({
+      scriptsDir: SCRIPTS_DIR,
+      publicBaseUrl: PUBLIC_BASE_URL,
       slug,
-      filename,
-      loaderBytes: loaderBuf.length,
+      loaderBuf,
+      runtimeBuf,
       runtimeFilename,
-      runtimeUrl: `${PUBLIC_BASE_URL}/scripts/${runtimeFilename}`,
       runtimeHash,
-      runtimeBytes: runtimeBuf.length,
-      themes: themesMeta,
-      cssFilename,
-      cssUrl,
-      cssBytes,
-      currentFiles,
-      previousFiles,
-      themeName: typeof meta.themeName === 'string' ? meta.themeName.slice(0, 120) : slug,
-      mode: meta.mode === 'bundle' ? 'bundle' : 'single',
-      targetSummary:
-        typeof meta.targetSummary === 'string' ? meta.targetSummary.slice(0, 200) : 'All Sub-Accounts',
-      locationId: typeof meta.locationId === 'string' ? meta.locationId.slice(0, 120) : '',
-      updatedAt,
-    };
-    await writeAtomic(SCRIPTS_DIR, metaFilename, Buffer.from(JSON.stringify(metaRecord, null, 2), 'utf8'));
+      validatedThemes,
+      sidecarBuf,
+      meta,
+    });
 
     return sendJson(res, 200, {
       ok: true,
-      slug,
-      filename,
-      url: `${PUBLIC_BASE_URL}/scripts/${filename}`,
-      loaderBytes: loaderBuf.length,
-      runtimeFilename,
-      runtimeUrl: `${PUBLIC_BASE_URL}/scripts/${runtimeFilename}`,
-      runtimeHash,
-      runtimeBytes: runtimeBuf.length,
-      themes: themesMeta,
-      cssFilename,
-      cssUrl,
-      cssBytes,
-      updatedAt,
+      slug: release.slug,
+      filename: release.filename,
+      url: release.url,
+      loaderBytes: release.loaderBytes,
+      runtimeFilename: release.runtimeFilename,
+      runtimeUrl: release.runtimeUrl,
+      runtimeHash: release.runtimeHash,
+      runtimeBytes: release.runtimeBytes,
+      themes: release.themes,
+      cssFilename: release.cssFilename,
+      cssUrl: release.cssUrl,
+      cssBytes: release.cssBytes,
+      updatedAt: release.updatedAt,
     });
   }
 
@@ -543,8 +767,7 @@ export function createAppServer(config = {}) {
       const { pathname } = url;
 
       if (pathname === '/healthz') {
-        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('ok\n');
+        sendJson(res, 200, { ok: true, status: 'ok', storageMode: store.mode });
         return;
       }
 
@@ -554,23 +777,97 @@ export function createAppServer(config = {}) {
         return;
       }
 
-      if (pathname === '/api/scripts' && req.method === 'GET') {
-        await handleListScripts(req, res);
-        return;
-      }
-
-      if (pathname === '/api/scripts' && req.method === 'POST') {
-        await handleSaveScript(req, res);
-        return;
-      }
-
-      if (pathname.startsWith('/api/scripts/') && req.method === 'DELETE') {
-        const slug = pathname.slice('/api/scripts/'.length).trim().toLowerCase();
-        await handleDeleteScript(req, res, slug);
-        return;
-      }
-
       if (pathname.startsWith('/api/')) {
+        await init();
+
+        if (pathname === '/api/bootstrap' && req.method === 'GET') {
+          await handleBootstrap(req, res);
+          return;
+        }
+
+        if (pathname === '/api/themes' && req.method === 'GET') {
+          await handleListThemes(req, res);
+          return;
+        }
+
+        if (pathname === '/api/themes' && req.method === 'POST') {
+          await handleCreateTheme(req, res);
+          return;
+        }
+
+        if (pathname === '/api/themes/import-bulk' && req.method === 'POST') {
+          await handleImportThemesBulk(req, res);
+          return;
+        }
+
+        if (
+          pathname.startsWith('/api/themes/') &&
+          (req.method === 'PUT' || req.method === 'DELETE')
+        ) {
+          const rawId = pathname.slice('/api/themes/'.length);
+          if (rawId && !rawId.includes('/') && rawId !== 'import-bulk') {
+            let id;
+            try {
+              id = decodeURIComponent(rawId);
+            } catch {
+              sendJson(res, 400, { ok: false, error: 'Invalid theme ID.' });
+              return;
+            }
+            if (req.method === 'PUT') {
+              await handleUpdateTheme(req, res, id);
+            } else {
+              await handleDeleteTheme(req, res, id);
+            }
+            return;
+          }
+        }
+
+        if (pathname === '/api/locations' && req.method === 'GET') {
+          await handleListLocations(req, res);
+          return;
+        }
+
+        if (pathname === '/api/locations/sync' && req.method === 'POST') {
+          await handleSyncLocations(req, res);
+          return;
+        }
+
+        if (pathname === '/api/locations' && req.method === 'POST') {
+          await handleAddManualLocation(req, res);
+          return;
+        }
+
+        if (pathname === '/api/agency' && req.method === 'GET') {
+          await handleGetAgency(req, res);
+          return;
+        }
+
+        if (pathname === '/api/agency/config' && req.method === 'PUT') {
+          await handleUpdateAgencyConfig(req, res);
+          return;
+        }
+
+        if (pathname === '/api/agency/deploy' && req.method === 'POST') {
+          await handleDeployAgency(req, res);
+          return;
+        }
+
+        if (pathname === '/api/scripts' && req.method === 'GET') {
+          await handleListScripts(req, res);
+          return;
+        }
+
+        if (pathname === '/api/scripts' && req.method === 'POST') {
+          await handleSaveScript(req, res);
+          return;
+        }
+
+        if (pathname.startsWith('/api/scripts/') && req.method === 'DELETE') {
+          const slug = pathname.slice('/api/scripts/'.length).trim().toLowerCase();
+          await handleDeleteScript(req, res, slug);
+          return;
+        }
+
         sendJson(res, 404, { ok: false, error: 'Not Found' });
         return;
       }
@@ -578,17 +875,45 @@ export function createAppServer(config = {}) {
       await handleStaticSpa(req, res, pathname);
     } catch (err) {
       const status = err && typeof err.status === 'number' ? err.status : 500;
-      const message = status >= 500 ? 'Internal Server Error' : err.message;
+      const code = err && typeof err.code === 'string' ? err.code : undefined;
+      const exposeMessage = status < 500 || (code && EXPOSED_5XX_CODES.has(code));
+      const message = exposeMessage
+        ? redactSecrets(err?.message || 'Request failed')
+        : 'Internal Server Error';
       if (status >= 500) {
-        console.error('[adios-server]', err);
+        console.error('[adios-server]', redactSecrets(err?.stack || err?.message || String(err)));
       }
       if (!res.headersSent) {
-        sendJson(res, status, { ok: false, error: message });
+        sendJson(res, status, {
+          ok: false,
+          error: message,
+          ...(code ? { code } : {}),
+        });
       }
     }
   });
 
-  return { server, ensureScriptsDir, DIST_DIR, SCRIPTS_DIR, PUBLIC_BASE_URL };
+  async function close() {
+    if (server.listening) {
+      await new Promise((resolve, reject) => {
+        server.close((err) => (err ? reject(err) : resolve()));
+      });
+    }
+    await store.close();
+  }
+
+  return {
+    server,
+    port: PORT,
+    init,
+    close,
+    ensureScriptsDir,
+    redactSecrets,
+    store,
+    DIST_DIR,
+    SCRIPTS_DIR,
+    PUBLIC_BASE_URL,
+  };
 }
 
 const isDirectRun =
@@ -596,17 +921,26 @@ const isDirectRun =
   import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 
 if (isDirectRun) {
-  const PORT = Number(process.env.PORT || 3000);
-  const { server, ensureScriptsDir, DIST_DIR, SCRIPTS_DIR } = createAppServer();
-  ensureScriptsDir()
+  const app = createAppServer();
+  app
+    .init()
     .catch((err) => {
-      console.warn('[adios-server] Could not pre-create scripts dir:', err.message);
+      console.warn(
+        '[adios-server] Startup init deferred:',
+        app.redactSecrets(err?.message || String(err))
+      );
     })
     .finally(() => {
-      server.listen(PORT, '0.0.0.0', () => {
+      app.server.listen(app.port, '0.0.0.0', () => {
         console.log(
-          `[adios-server] Listening on :${PORT} | dist=${DIST_DIR} | scripts=${SCRIPTS_DIR}`
+          `[adios-server] Listening on :${app.port} | storage=${app.store.mode} | dist=${app.DIST_DIR} | scripts=${app.SCRIPTS_DIR}`
         );
       });
     });
+
+  const shutdown = () => {
+    app.close().finally(() => process.exit(0));
+  };
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
 }

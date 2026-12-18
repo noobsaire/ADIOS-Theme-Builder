@@ -1,11 +1,20 @@
+import { AGENCY_BRAND } from '../config/agencyBrand';
 import { computeThemeTokens } from './colorEngine';
 import { compileBundleCss, compileThemeCss } from './compileCss';
-import { compileBundleJs, type HostedThemeCssRef } from './compileJs';
+import {
+  buildRuntimeThemePayload,
+  compileBundleJsFromPayloads,
+  type HostedThemeCssRef,
+} from './compileJs';
 import { shortContentHash } from './hash';
 import {
+  agencyConfigToThemeConfig,
   extractLocationId,
   FONT_OPTIONS,
+  normalizeAgencyDomain,
+  normalizeLocationIds,
   slugifyThemeId,
+  type AgencyStyleConfig,
   type ThemeConfig,
 } from './schema';
 
@@ -13,6 +22,18 @@ export interface CompileHostedOptions {
   slug?: string;
   compact?: boolean;
   targetOverrideLocationId?: string;
+  origin?: string;
+}
+
+export interface AgencyBundleInput {
+  slug: string;
+  agencyDomain: string;
+  locationThemes: Array<{ theme: ThemeConfig; locationIds: string[] }>;
+  agencyConfig?: AgencyStyleConfig;
+}
+
+export interface AgencyBundleOptions {
+  compact?: boolean;
   origin?: string;
 }
 
@@ -73,6 +94,10 @@ function stripFontImports(css: string): string {
 }
 
 function summarizeTargets(themes: ThemeConfig[]): { summary: string; locationId: string } {
+  if (themes.length === 0) {
+    return { summary: '0 sub-accounts (Default GHL reset)', locationId: '' };
+  }
+
   if (themes.length === 1) {
     const t = themes[0];
     if (t.targeting.mode === 'single') {
@@ -80,6 +105,13 @@ function summarizeTargets(themes: ThemeConfig[]): { summary: string; locationId:
       return {
         summary: id ? `Location ID: ${id}` : 'Location ID: (unset)',
         locationId: id,
+      };
+    }
+    if (t.targeting.mode === 'locations') {
+      const ids = normalizeLocationIds(t.targeting.locationIds);
+      return {
+        summary: `${ids.length} sub-account${ids.length === 1 ? '' : 's'} (1 theme)`,
+        locationId: ids.join(', '),
       };
     }
     return { summary: 'All Sub-Accounts', locationId: '' };
@@ -98,43 +130,24 @@ function summarizeTargets(themes: ThemeConfig[]): { summary: string; locationId:
   };
 }
 
-export function compileHostedScript(
-  themes: ThemeConfig[],
-  options?: CompileHostedOptions
-): HostedScriptResult {
-  const compact = options?.compact ?? false;
-  const overrideRaw = options?.targetOverrideLocationId?.trim() ?? '';
-  const fallbackOrigin = (options?.origin || 'https://themes.ad-ios.com').replace(/\/+$/, '');
-
-  const resolvedThemes: ThemeConfig[] =
-    themes.length === 1 && overrideRaw
-      ? [
-          {
-            ...themes[0],
-            targeting: {
-              ...themes[0].targeting,
-              mode: 'single',
-              locationId: extractLocationId(overrideRaw),
-            },
-          },
-        ]
-      : themes;
-
-  const defaultSlugBase =
-    resolvedThemes.length === 1
-      ? resolvedThemes[0].id || resolvedThemes[0].name
-      : 'ad-ios-bundle';
-  const slug = slugifyThemeId(options?.slug || defaultSlugBase, 'adios-theme');
+function assembleHostedResult(params: {
+  slug: string;
+  themes: ThemeConfig[];
+  targetSummary: string;
+  locationId: string;
+  compact: boolean;
+  origin?: string;
+}): HostedScriptResult {
+  const { slug, themes, targetSummary, locationId, compact } = params;
+  const fallbackOrigin = (params.origin || AGENCY_BRAND.hostedBaseUrl).replace(/\/+$/, '');
   const filename = `${slug}.js`;
   const cssFilename = `${slug}.css`;
-
-  const { summary: targetSummary, locationId } = summarizeTargets(resolvedThemes);
 
   const seenKeys = new Set<string>();
   const themeAssets: HostedThemeAsset[] = [];
   const hostedCssManifest: Record<string, HostedThemeCssRef> = {};
 
-  for (const theme of resolvedThemes) {
+  for (const theme of themes) {
     const key = slugifyThemeId(theme.id || theme.name, 'adios-theme');
     if (seenKeys.has(key)) continue;
     seenKeys.add(key);
@@ -163,18 +176,20 @@ export function compileHostedScript(
     };
   }
 
-  const runtimeJs = compileBundleJs(resolvedThemes, {
+  const payloads = buildRuntimeThemePayload(themes, hostedCssManifest);
+  const runtimeJs = compileBundleJsFromPayloads(payloads, {
     compact,
     sourceId: slug,
-    hostedCssManifest,
   });
   const runtimeHash = shortContentHash(runtimeJs);
   const runtimeFilename = `${slug}.runtime.${runtimeHash}.js`;
 
   const sidecarCss =
-    themeAssets.length === 1
-      ? themeAssets[0].css
-      : stripFontImports(compileBundleCss(resolvedThemes, { compact }));
+    themeAssets.length === 0
+      ? ''
+      : themeAssets.length === 1
+        ? themeAssets[0].css
+        : stripFontImports(compileBundleCss(themes, { compact }));
   const sidecarCssHash = shortContentHash(sidecarCss);
 
   const fallbackBaseDirJson = safeJsonLiteral(`${fallbackOrigin}/scripts/`);
@@ -231,6 +246,144 @@ export function compileHostedScript(
     targetSummary,
     locationId,
   };
+}
+
+export function compileHostedScript(
+  themes: ThemeConfig[],
+  options?: CompileHostedOptions
+): HostedScriptResult {
+  const compact = options?.compact ?? false;
+  const overrideRaw = options?.targetOverrideLocationId?.trim() ?? '';
+
+  const resolvedThemes: ThemeConfig[] =
+    themes.length === 1 && overrideRaw
+      ? [
+          {
+            ...themes[0],
+            targeting: {
+              ...themes[0].targeting,
+              mode: 'single',
+              locationId: extractLocationId(overrideRaw),
+            },
+          },
+        ]
+      : themes;
+
+  const defaultSlugBase =
+    resolvedThemes.length === 1
+      ? resolvedThemes[0].id || resolvedThemes[0].name
+      : 'ad-ios-bundle';
+  const slug = slugifyThemeId(options?.slug || defaultSlugBase, 'adios-theme');
+  const { summary: targetSummary, locationId } = summarizeTargets(resolvedThemes);
+
+  return assembleHostedResult({
+    slug,
+    themes: resolvedThemes,
+    targetSummary,
+    locationId,
+    compact,
+    origin: options?.origin,
+  });
+}
+
+export function compileAgencyBundle(
+  input: AgencyBundleInput,
+  options?: AgencyBundleOptions
+): HostedScriptResult {
+  const compact = options?.compact ?? false;
+  const slug = slugifyThemeId(
+    input.slug || AGENCY_BRAND.defaultAgencySlug,
+    AGENCY_BRAND.defaultAgencySlug
+  );
+  const allowedHost = normalizeAgencyDomain(input.agencyDomain, AGENCY_BRAND.defaultDomain);
+
+  const seenLocationIds = new Map<string, string>();
+  const seenThemeKeys = new Set<string>();
+  const compiledThemes: ThemeConfig[] = [];
+  let activeSubThemeCount = 0;
+
+  for (const entry of input.locationThemes) {
+    const cleanedIds = normalizeLocationIds(entry.locationIds);
+    if (cleanedIds.length === 0) continue;
+
+    const themeKey = slugifyThemeId(entry.theme.id || entry.theme.name, 'adios-theme');
+    if (seenThemeKeys.has(themeKey)) {
+      throw new Error(`Duplicate theme key "${themeKey}" in agency bundle.`);
+    }
+
+    for (const locId of cleanedIds) {
+      const existingOwner = seenLocationIds.get(locId);
+      if (existingOwner) {
+        throw new Error(
+          `Duplicate locationId "${locId}" assigned to multiple themes ("${existingOwner}" and "${entry.theme.name || themeKey}").`
+        );
+      }
+      seenLocationIds.set(locId, entry.theme.name || themeKey);
+    }
+
+    seenThemeKeys.add(themeKey);
+    activeSubThemeCount++;
+    compiledThemes.push({
+      ...entry.theme,
+      targeting: {
+        mode: 'locations',
+        locationId: '',
+        locationIds: cleanedIds,
+        allowedHost,
+        subAccountLabel: entry.theme.targeting.subAccountLabel,
+        applyToAgency: false,
+        applyToLogin: false,
+        restrictToDomain: true,
+      },
+    });
+  }
+
+  const agencyConfig = input.agencyConfig;
+  const applyLogin = Boolean(
+    agencyConfig && agencyConfig.applyToLogin && agencyConfig.login.enabled
+  );
+  const applyAgency = Boolean(agencyConfig && agencyConfig.applyToAgency);
+
+  if (agencyConfig && (applyLogin || applyAgency)) {
+    if (seenThemeKeys.has('agency-global')) {
+      throw new Error(
+        'Theme key "agency-global" is reserved for Agency & Login styling.'
+      );
+    }
+    const synthetic = agencyConfigToThemeConfig(agencyConfig);
+    synthetic.targeting = {
+      mode: 'agency',
+      locationId: '',
+      allowedHost,
+      subAccountLabel: '',
+      applyToAgency: applyAgency,
+      applyToLogin: applyLogin,
+      restrictToDomain: true,
+    };
+    compiledThemes.push(synthetic);
+  }
+
+  const totalLocations = seenLocationIds.size;
+  const subPart =
+    totalLocations === 0
+      ? '0 sub-accounts'
+      : `${totalLocations} sub-account${totalLocations === 1 ? '' : 's'} (${activeSubThemeCount} theme${activeSubThemeCount === 1 ? '' : 's'})`;
+  const extras: string[] = [];
+  if (applyLogin) extras.push('Login active');
+  if (applyAgency) extras.push('Agency active');
+  const targetSummary =
+    totalLocations === 0 && extras.length === 0
+      ? '0 sub-accounts (Default GHL reset)'
+      : [subPart, ...extras].join(' · ');
+
+  return assembleHostedResult({
+    slug,
+    themes: compiledThemes,
+    targetSummary,
+    locationId: Array.from(seenLocationIds.keys()).join(', '),
+    compact,
+    origin: options?.origin,
+  });
 }
 
 export function buildLoaderSnippet(options: LoaderSnippetOptions): string {
@@ -305,33 +458,36 @@ export function buildLoaderSnippet(options: LoaderSnippetOptions): string {
   if (!head) return;
 
   try {
-    var path = window.location.pathname || '/';
-    var m = path.match(/\\/(?:v2\\/)?location\\/([^/?#]+)/i);
-    var scopeKey = m && m[1] ? 'loc:' + m[1] : (/^\\/login/i.test(path) ? 'login' : 'agency');
-    var cachedTheme = localStorage.getItem('adios_active_theme_' + scopeKey);
-    if (cachedTheme) {
-      var raw = localStorage.getItem(${cachePrefixJson} + cachedTheme);
-      if (raw) {
-        var parsed = JSON.parse(raw);
-        if (parsed && parsed.hash && typeof parsed.css === 'string') {
-          document.documentElement.setAttribute('data-ag-theme', cachedTheme);
-          var styleEl = document.getElementById(${styleIdJson});
-          if (!styleEl) {
-            styleEl = document.createElement('style');
-            styleEl.id = ${styleIdJson};
-            head.appendChild(styleEl);
-          }
-          styleEl.setAttribute('data-css-hash', parsed.hash);
-          styleEl.textContent = parsed.css;
-          if (Array.isArray(parsed.fontUrls)) {
-            for (var i = 0; i < parsed.fontUrls.length; i++) {
-              var href = parsed.fontUrls[i];
-              if (href && !document.querySelector('link[data-adios-font="' + href + '"]')) {
-                var fl = document.createElement('link');
-                fl.rel = 'stylesheet';
-                fl.href = href;
-                fl.setAttribute('data-adios-font', href);
-                head.appendChild(fl);
+    var host = (window.location.hostname || '').replace(/\\.+$/, '').toLowerCase();
+    if (host !== 'app.gohighlevel.com' && !/(?:^|\\.)gohighlevel\\.com$/.test(host)) {
+      var path = window.location.pathname || '/';
+      var m = path.match(/\\/(?:v2\\/)?location\\/([^/?#]+)/i);
+      var scopeKey = m && m[1] ? 'loc:' + m[1] : (/^\\/login/i.test(path) ? 'login' : 'agency');
+      var cachedTheme = localStorage.getItem('adios_active_theme_' + scopeKey);
+      if (cachedTheme) {
+        var raw = localStorage.getItem(${cachePrefixJson} + cachedTheme);
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (parsed && parsed.hash && typeof parsed.css === 'string') {
+            document.documentElement.setAttribute('data-ag-theme', cachedTheme);
+            var styleEl = document.getElementById(${styleIdJson});
+            if (!styleEl) {
+              styleEl = document.createElement('style');
+              styleEl.id = ${styleIdJson};
+              head.appendChild(styleEl);
+            }
+            styleEl.setAttribute('data-css-hash', parsed.hash);
+            styleEl.textContent = parsed.css;
+            if (Array.isArray(parsed.fontUrls)) {
+              for (var i = 0; i < parsed.fontUrls.length; i++) {
+                var href = parsed.fontUrls[i];
+                if (href && !document.querySelector('link[data-adios-font="' + href + '"]')) {
+                  var fl = document.createElement('link');
+                  fl.rel = 'stylesheet';
+                  fl.href = href;
+                  fl.setAttribute('data-adios-font', href);
+                  head.appendChild(fl);
+                }
               }
             }
           }

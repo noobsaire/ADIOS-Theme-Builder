@@ -8,7 +8,11 @@ services:
       - PORT=3000
       - DIST_DIR=/app/dist
       - SCRIPTS_DIR=/data/scripts
-      - PUBLIC_BASE_URL=https://themes.ad-ios.com
+      - PUBLIC_BASE_URL=${PUBLIC_BASE_URL:-https://themes.ad-ios.com}
+      - AGENCY_SCRIPT_SLUG=${AGENCY_SCRIPT_SLUG:-ad-ios}
+      - DATABASE_URL=${DATABASE_URL:-}
+      - GHL_PRIVATE_TOKEN=${GHL_PRIVATE_TOKEN:-}
+      - GHL_COMPANY_ID=${GHL_COMPANY_ID:-}
     volumes:
       - ./scripts:/data/scripts
     networks:
