@@ -4,6 +4,7 @@ import { HeaderBar } from './components/HeaderBar';
 import { SettingsRail } from './components/SettingsRail';
 import { PreviewWorkspace } from './components/preview/PreviewWorkspace';
 import { TemplateModal } from './components/modals/TemplateModal';
+import { DeployModal } from './components/modals/DeployModal';
 import { ExportModal } from './components/modals/ExportModal';
 import { ThemeLibraryModal } from './components/modals/ThemeLibraryModal';
 import { TourOverlay } from './components/modals/TourOverlay';
@@ -11,9 +12,8 @@ import { useThemeStore } from './state/themeStore';
 
 export default function App() {
   const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [deployOpen, setDeployOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
-  const [exportInitialMode, setExportInitialMode] = useState<'single' | 'bundle'>('single');
-  const [exportInitialTab, setExportInitialTab] = useState<'hosted' | 'css' | 'js' | 'guide'>('css');
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
 
@@ -36,16 +36,8 @@ export default function App() {
     <div className="min-h-screen lg:h-screen flex flex-col bg-[#EEF3F9] text-slate-900 overflow-x-hidden">
       <HeaderBar
         onOpenLibrary={() => setLibraryOpen(true)}
-        onOpenHostedScript={() => {
-          setExportInitialMode('single');
-          setExportInitialTab('hosted');
-          setExportOpen(true);
-        }}
-        onOpenExport={() => {
-          setExportInitialMode('single');
-          setExportInitialTab('css');
-          setExportOpen(true);
-        }}
+        onOpenDeploy={() => setDeployOpen(true)}
+        onOpenExport={() => setExportOpen(true)}
         onOpenTour={() => setTourOpen(true)}
       />
 
@@ -61,20 +53,21 @@ export default function App() {
 
       {/* Native <dialog> Modals */}
       <TemplateModal open={templatesOpen} onClose={() => setTemplatesOpen(false)} />
+      <DeployModal open={deployOpen} onClose={() => setDeployOpen(false)} />
       <ExportModal
-        key={`${exportOpen}-${exportInitialMode}-${exportInitialTab}`}
         open={exportOpen}
-        initialMode={exportInitialMode}
-        initialTab={exportInitialTab}
         onClose={() => setExportOpen(false)}
+        onOpenDeploy={() => {
+          setExportOpen(false);
+          setDeployOpen(true);
+        }}
       />
       <ThemeLibraryModal
         open={libraryOpen}
         onClose={() => setLibraryOpen(false)}
-        onExportBundle={() => {
-          setExportInitialMode('bundle');
-          setExportInitialTab('hosted');
-          setExportOpen(true);
+        onOpenDeploy={() => {
+          setLibraryOpen(false);
+          setDeployOpen(true);
         }}
       />
       <TourOverlay open={tourOpen} onClose={() => setTourOpen(false)} />

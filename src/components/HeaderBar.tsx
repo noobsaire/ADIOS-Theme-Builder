@@ -23,15 +23,13 @@ import { SegmentedControl } from './ui/SegmentedControl';
 
 export interface HeaderBarProps {
   onOpenLibrary: () => void;
-  onOpenHostedScript: () => void;
   onOpenExport: () => void;
-  onOpenDeploy?: () => void;
+  onOpenDeploy: () => void;
   onOpenTour: () => void;
 }
 
 export function HeaderBar({
   onOpenLibrary,
-  onOpenHostedScript,
   onOpenExport,
   onOpenDeploy,
   onOpenTour,
@@ -151,8 +149,7 @@ export function HeaderBar({
   };
 
   const handleGenerateJs = () => {
-    if (onOpenDeploy) onOpenDeploy();
-    else onOpenHostedScript();
+    onOpenDeploy();
   };
 
   return (
