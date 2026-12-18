@@ -1,6 +1,6 @@
 ---
 name: tdd-workflow
-description: "Test-driven development workflow: write a failing test first, watch it fail, implement the smallest change to green, then refactor with 80%+ coverage across unit, integration, and E2E tests. Use when writing a new feature, fixing a bug, refactoring, or when told to write failing tests first."
+description: "Test-driven development workflow: write a failing test first, watch it fail, implement the smallest change to green, then refactor. Follow the project's configured coverage threshold, if any. Use when writing a new feature, fixing a bug, refactoring, or when told to write failing tests first."
 argument-hint: <path/to/*.plan.md>
 metadata:
   origin: ECC
@@ -44,7 +44,7 @@ Do not treat the plan as permission to skip TDD. The plan supplies intent and ta
 ALWAYS write tests first, then implement code to make tests pass.
 
 ### 2. Coverage Requirements
-- Minimum 80% coverage (unit + integration + E2E)
+- Meet the coverage threshold configured by the project. Do not impose a universal percentage when the project has no configured threshold; use the verification-loop skill and project guidance as the source of truth.
 - All edge cases covered
 - Error scenarios tested
 - Boundary conditions verified
@@ -232,7 +232,7 @@ Recommended commit message format:
 ### Step 7: Verify Coverage
 ```bash
 <coverage>
-# Verify 80%+ coverage achieved
+# Verify the project's configured coverage threshold, when one exists
 ```
 
 ### Step 8: Write a TDD Evidence Report
@@ -583,7 +583,7 @@ test('updates user', () => {
 
 ## Success Metrics
 
-- 80%+ code coverage achieved
+- Project-configured coverage threshold achieved, when one exists
 - All tests passing (green)
 - No skipped or disabled tests
 - Fast test execution (< 30s for unit tests)
