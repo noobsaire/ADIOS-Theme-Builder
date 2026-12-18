@@ -53,6 +53,15 @@ describe('Classic GHL preview fixtures and baseline CSS', () => {
     ]);
   });
 
+  it('keeps sanitized captured SVG viewBoxes valid', () => {
+    for (const [filename, html] of Object.entries(ALL_CLASSIC_FIXTURES)) {
+      expect(html, `${filename} malformed redacted viewBox`).not.toContain('viewBox="555-0100"');
+      for (const match of html.matchAll(/<svg\b[^>]*\bviewBox="([^"]*)"/g)) {
+        expect(match[1], `${filename} SVG viewBox`).toMatch(/^\s*-?\d+(?:\.\d+)?\s+-?\d+(?:\.\d+)?\s+\d+(?:\.\d+)?\s+\d+(?:\.\d+)?\s*$/);
+      }
+    }
+  });
+
   it('builds valid inline SVG data-URI placeholders for logo, nav, and generic images', () => {
     const logoUri = getPlaceholderImgSrc('logo');
     const navUri = getPlaceholderImgSrc('nav', 'sb_dashboard');

@@ -63,6 +63,7 @@ Prioritized engineering backlog maintained alongside the repository guidance in 
 - Clicking a matched preview element selects its closest verified selector, opens and scrolls to the owning editor section, and leaves a visible selection outline while Inspector mode stays on.
 - Added independently editable card surface/border, form surface/border, Contacts table header/row-hover/border, and outbound-message colors. Buttons, navigation, and Opportunities retain their existing dedicated controls.
 - Verified the Contacts preview's Tabulator structure (`.contacts-table-card`, `.tabulator-header`, `.tabulator-col`, `.tabulator-row`, and `.tabulator-cell`) against both the captured fixture and an authenticated live Contacts route. The live dashboard also confirmed the Classic sidebar, cards, and SVG structure. This is targeted current-interface verification; broader route and release parity still needs ongoing comparison.
+- Corrected the captured route fixtures' `viewBox="555-0100"` artifacts, which came from phone-number redaction, to valid square viewBoxes; added fixture validation to prevent malformed sanitized SVG geometry from returning.
 - Playwright checks cover clicking a card to open its editor section and live preview updates for bubble and Contacts table colors. No production theme was deployed during this verification.
 
 ---
