@@ -1,5 +1,11 @@
 import { GHL_FLYOUT_SUBROUTES, GHL_MENU_ID_MAP, GHL_SELECTORS } from './ghlSelectors';
-import { extractLocationId, slugifyThemeId, type ThemeConfig } from './schema';
+import {
+  extractLocationId,
+  normalizeAgencyDomain,
+  normalizeLocationIds,
+  slugifyThemeId,
+  type ThemeConfig,
+} from './schema';
 
 export interface HostedThemeCssRef {
   cssFilename: string;
@@ -31,6 +37,8 @@ export interface RuntimeThemePayload {
   targeting: {
     mode: ThemeConfig['targeting']['mode'];
     locationId: string;
+    locationIds?: string[];
+    allowedHost?: string;
     applyToAgency: boolean;
     applyToLogin: boolean;
     restrictToDomain: boolean;
@@ -75,6 +83,13 @@ export function buildRuntimeThemePayload(
   return themes.map((cfg) => {
     const key = slugifyThemeId(cfg.id || cfg.name, 'adios-theme');
     const hostedCss = hostedCssManifest?.[key];
+    const locationIds = Array.isArray(cfg.targeting.locationIds)
+      ? normalizeLocationIds(cfg.targeting.locationIds)
+      : undefined;
+    const allowedHost =
+      typeof cfg.targeting.allowedHost === 'string' && cfg.targeting.allowedHost.trim()
+        ? normalizeAgencyDomain(cfg.targeting.allowedHost)
+        : undefined;
     return {
       key,
     name: cfg.name,
@@ -86,6 +101,8 @@ export function buildRuntimeThemePayload(
     targeting: {
       mode: cfg.targeting.mode,
       locationId: extractLocationId(cfg.targeting.locationId),
+      ...(locationIds ? { locationIds } : {}),
+      ...(allowedHost ? { allowedHost } : {}),
       applyToAgency: cfg.targeting.applyToAgency,
       applyToLogin: cfg.targeting.applyToLogin,
       restrictToDomain: cfg.targeting.restrictToDomain,
@@ -134,13 +151,11 @@ function compactJs(source: string): string {
     .join('\n');
 }
 
-export function compileBundleJs(
-  themes: ThemeConfig[],
+export function compileBundleJsFromPayloads(
+  payloads: RuntimeThemePayload[],
   options?: CompileJsOptions
 ): string {
-  const payloadJson = safeSerializeJson(
-    buildRuntimeThemePayload(themes, options?.hostedCssManifest)
-  );
+  const payloadJson = safeSerializeJson(payloads);
   const selectorChainsJson = safeSerializeJson(
     Object.fromEntries(
       Object.entries(GHL_SELECTORS).map(([k, v]) => [k, [...v.shell, ...v.surfaces]])
@@ -151,7 +166,7 @@ export function compileBundleJs(
   const sourceIdJson = options?.sourceId ? safeSerializeJson(options.sourceId) : '';
 
   const script = `/* ==========================================================================
- * AD-IOS Theme Builder — Custom JS Runtime (${themes.length} theme${themes.length === 1 ? '' : 's'})
+ * AD-IOS Theme Builder — Custom JS Runtime (${payloads.length} theme${payloads.length === 1 ? '' : 's'})
  * Install: GHL Agency -> Settings -> Company -> White Label -> Custom JS
  * Diagnostics: append ?adios_debug=1 to any GHL URL or run:
  *   window.__ADIOS_THEME_CONTROLLER__.diagnose()
@@ -329,21 +344,46 @@ export function compileBundleJs(
 
     function pickActiveTheme(themes, ctx) {
       var host = (window.location.hostname || '').toLowerCase();
+      if (host === 'app.gohighlevel.com' || /(?:^|\\.)gohighlevel\\.com$/.test(host)) {
+        return null;
+      }
       var candidates = themes.filter(function (t) {
-        if (t.targeting.restrictToDomain && t.brand.domain) {
-          var expected = t.brand.domain.replace(/^https?:\\/\\//i, '').split('/')[0].toLowerCase();
+        if (t.targeting.allowedHost) {
+          var allowed = String(t.targeting.allowedHost)
+            .replace(/^https?:\\/\\//i, '')
+            .split('/')[0]
+            .split(':')[0]
+            .toLowerCase();
+          if (allowed && host !== allowed) return false;
+        } else if (t.targeting.restrictToDomain && t.brand.domain) {
+          var expected = t.brand.domain
+            .replace(/^https?:\\/\\//i, '')
+            .split('/')[0]
+            .split(':')[0]
+            .toLowerCase();
           if (expected && host !== expected) return false;
+        }
+        if (t.targeting.mode === 'agency') {
+          if (ctx.scope === 'login') return Boolean(t.targeting.applyToLogin);
+          if (ctx.scope === 'agency') return Boolean(t.targeting.applyToAgency);
+          return false;
+        }
+        if (t.targeting.mode === 'locations') {
+          if (ctx.scope !== 'location' || !ctx.locationId) return false;
+          return Array.isArray(t.targeting.locationIds) && t.targeting.locationIds.indexOf(ctx.locationId) !== -1;
         }
         if (ctx.scope === 'login') return t.targeting.mode === 'all' && t.targeting.applyToLogin;
         if (ctx.scope === 'agency') return t.targeting.mode === 'all' && t.targeting.applyToAgency;
         if (t.targeting.mode === 'single') {
           return Boolean(t.targeting.locationId) && t.targeting.locationId === ctx.locationId;
         }
-        return true;
+        return t.targeting.mode === 'all';
       });
 
       for (var i = 0; i < candidates.length; i++) {
-        if (candidates[i].targeting.mode === 'single') return candidates[i];
+        if (candidates[i].targeting.mode === 'single' || candidates[i].targeting.mode === 'locations') {
+          return candidates[i];
+        }
       }
       return candidates[0] || null;
     }
@@ -1134,6 +1174,40 @@ export function compileBundleJs(
       return ctx.scope === 'location' && ctx.locationId ? 'loc:' + ctx.locationId : ctx.scope;
     }
 
+    function pruneStaleHostedCache(slug, activeThemeKeys) {
+      if (!slug || slug === '__default__') return;
+      try {
+        if (typeof localStorage === 'undefined' || !localStorage) return;
+        var prefix = 'adios_theme_cache_' + slug + '_';
+        var activeSet = {};
+        if (Array.isArray(activeThemeKeys)) {
+          for (var a = 0; a < activeThemeKeys.length; a++) {
+            activeSet[String(activeThemeKeys[a])] = true;
+          }
+        }
+        var toRemove = [];
+        if (typeof localStorage.length === 'number' && typeof localStorage.key === 'function') {
+          for (var i = 0; i < localStorage.length; i++) {
+            var k = localStorage.key(i);
+            if (k && k.indexOf(prefix) === 0 && !activeSet[k.slice(prefix.length)]) {
+              toRemove.push(k);
+            }
+          }
+        } else {
+          var objKeys = Object.keys(localStorage);
+          for (var j = 0; j < objKeys.length; j++) {
+            var ok = objKeys[j];
+            if (ok && ok.indexOf(prefix) === 0 && !activeSet[ok.slice(prefix.length)]) {
+              toRemove.push(ok);
+            }
+          }
+        }
+        for (var r = 0; r < toRemove.length; r++) {
+          localStorage.removeItem(toRemove[r]);
+        }
+      } catch (e) {}
+    }
+
     function createController() {
       var sources = [];
       var activeKey = '';
@@ -1179,6 +1253,19 @@ export function compileBundleJs(
           var src = sources[i];
           if (src.cssMode === 'managed' && src.sourceId && src.sourceId !== '__default__' && src.sourceId !== activeSlug) {
             removeHostedStyle(src.sourceId);
+          }
+        }
+      }
+
+      function pruneAllSourcesCache() {
+        for (var i = 0; i < sources.length; i++) {
+          var src = sources[i];
+          if (src.sourceId && src.sourceId !== '__default__') {
+            var activeKeys = [];
+            for (var j = 0; j < src.themes.length; j++) {
+              activeKeys.push(src.themes[j].key);
+            }
+            pruneStaleHostedCache(src.sourceId, activeKeys);
           }
         }
       }
@@ -1361,7 +1448,9 @@ export function compileBundleJs(
           html.removeAttribute('data-ag-theme');
           html.removeAttribute('data-ag-scope');
           html.removeAttribute('data-ag-topbar');
+          html.removeAttribute('data-ag-privacy');
           try { localStorage.removeItem(cacheScopeKey); } catch (e) {}
+          pruneAllSourcesCache();
           flyoutManager.teardown();
           cleanupInjected();
           patchManager.restoreAll();
@@ -1450,7 +1539,15 @@ export function compileBundleJs(
           var cssMode = opts && opts.cssMode === 'external' ? 'external' : 'managed';
           var baseDir = opts && typeof opts.baseDir === 'string' ? opts.baseDir : '';
           if (opts && opts.replace === true) {
-            sources = [{ sourceId: opts.sourceId || '__default__', cssMode: cssMode, baseDir: baseDir, themes: incoming }];
+            var nextSourceId = opts.sourceId || '__default__';
+            for (var p = 0; p < sources.length; p++) {
+              var prevSrc = sources[p];
+              if (prevSrc.sourceId && prevSrc.sourceId !== '__default__' && prevSrc.sourceId !== nextSourceId) {
+                pruneStaleHostedCache(prevSrc.sourceId, []);
+                removeHostedStyle(prevSrc.sourceId);
+              }
+            }
+            sources = [{ sourceId: nextSourceId, cssMode: cssMode, baseDir: baseDir, themes: incoming }];
           } else if (opts && opts.sourceId) {
             var replaced = false;
             for (var i = 0; i < sources.length; i++) {
@@ -1481,6 +1578,7 @@ export function compileBundleJs(
               else bucket.themes.push(item);
             });
           }
+          pruneAllSourcesCache();
           evaluate();
         },
         evaluate: evaluate,
@@ -1653,6 +1751,16 @@ export function compileBundleJs(
 })();`;
 
   return options?.compact ? compactJs(script) : script;
+}
+
+export function compileBundleJs(
+  themes: ThemeConfig[],
+  options?: CompileJsOptions
+): string {
+  return compileBundleJsFromPayloads(
+    buildRuntimeThemePayload(themes, options?.hostedCssManifest),
+    options
+  );
 }
 
 export function compileThemeJs(config: ThemeConfig, options?: CompileJsOptions): string {

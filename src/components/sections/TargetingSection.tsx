@@ -34,7 +34,7 @@ export function TargetingSection() {
         </span>
         <SegmentedControl<'all' | 'single'>
           ariaLabel="Targeting scope"
-          value={targeting.mode}
+          value={targeting.mode === 'single' ? 'single' : 'all'}
           onChange={(mode) =>
             updateConfig((prev) => ({ ...prev, targeting: { ...prev.targeting, mode } }))
           }

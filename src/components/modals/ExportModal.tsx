@@ -599,7 +599,7 @@ export function ExportModal({
                       <SegmentedControl<'all' | 'single'>
                         ariaLabel="Hosted script target scope"
                         size="sm"
-                        value={config.targeting.mode}
+                        value={config.targeting.mode === 'single' ? 'single' : 'all'}
                         onChange={(mode) =>
                           updateConfig((prev) => ({
                             ...prev,
