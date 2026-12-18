@@ -7,6 +7,8 @@ import {
   compileHostedScript,
   compileTheme,
   compileThemeBundle,
+  sha256Hex,
+  shortContentHash,
 } from '../index';
 import {
   GHL_SELECTORS,
@@ -277,12 +279,26 @@ describe('hosted JS compiler and loader snippet', () => {
     const res = compileHostedScript([cfg], { slug: 'Agency Main!' });
     expect(res.slug).toBe('agency-main');
     expect(res.filename).toBe('agency-main.js');
+    expect(res.runtimeFilename).toMatch(/^agency-main\.runtime\.[a-f0-9]{12}\.js$/);
     expect(res.targetSummary).toBe('All Sub-Accounts');
-    expect(res.hostedJs).toContain('adios-hosted-css-agency-main');
-    expect(res.hostedJs).toContain('__ADIOS_THEME_CONTROLLER__');
-    expect(res.hostedJs).not.toContain('</script>');
-    expect(res.hostedJs).not.toContain('</style>');
-    expect(() => new Function(res.hostedJs)).not.toThrow();
+    expect(res.themeAssets).toHaveLength(1);
+    expect(res.themeAssets[0].cssFilename).toMatch(/^agency-main\.agency-main\.[a-f0-9]{12}\.css$/);
+    expect(res.themeAssets[0].css).toContain('html[data-ag-theme="agency-main"]');
+    expect(res.runtimeJs).toContain('__ADIOS_THEME_CONTROLLER__');
+    expect(res.runtimeJs).not.toContain('html[data-ag-theme="agency-main"]');
+    expect(res.runtimeJs).not.toContain('</script>');
+    expect(res.loaderJs).toContain(res.runtimeFilename);
+    expect(res.loaderJs).not.toContain('</script>');
+    expect(() => new Function(res.loaderJs)).not.toThrow();
+    expect(() => new Function(res.runtimeJs)).not.toThrow();
+
+    // Verify pure-TS SHA-256 against official NIST SHA-256 vectors and determinism
+    expect(sha256Hex('')).toBe('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
+    expect(sha256Hex('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+    expect(sha256Hex('The quick brown fox jumps over the lazy dog')).toBe(
+      'd7a8fbb307d7809469ca9abcb0082e4f8d5651e46d3cdb762d02d0bf37c9e592'
+    );
+    expect(shortContentHash(res.themeAssets[0].css)).toBe(res.themeAssets[0].cssHash);
   });
 
   it('applies targetOverrideLocationId and extracts Location ID from a full GHL URL', () => {
@@ -295,11 +311,12 @@ describe('hosted JS compiler and loader snippet', () => {
 
     expect(res.locationId).toBe('LocXYZ98765');
     expect(res.targetSummary).toBe('Location ID: LocXYZ98765');
-    expect(res.hostedJs).toContain('LocXYZ98765');
-    expect(() => new Function(res.hostedJs)).not.toThrow();
+    expect(res.runtimeJs).toContain('LocXYZ98765');
+    expect(() => new Function(res.loaderJs)).not.toThrow();
+    expect(() => new Function(res.runtimeJs)).not.toThrow();
   });
 
-  it('compiles a multi-theme bundle into one hosted JS file with target summary', () => {
+  it('compiles a multi-theme bundle into split JS-only runtime and per-theme hashed CSS files', () => {
     const base = createDefaultThemeConfig();
     base.id = 'base-all';
     base.targeting.mode = 'all';
@@ -311,13 +328,17 @@ describe('hosted JS compiler and loader snippet', () => {
 
     const res = compileHostedScript([base, override], { slug: 'agency-suite', compact: true });
     expect(res.targetSummary).toBe('Multi-Theme Bundle (1 base, 1 location override)');
-    expect(res.hostedJs).toContain('base-all');
-    expect(res.hostedJs).toContain('sub-one');
-    expect(res.hostedJs).toContain('SUB_LOC_1');
-    expect(() => new Function(res.hostedJs)).not.toThrow();
+    expect(res.themeAssets).toHaveLength(2);
+    expect(res.themeAssets.map((t) => t.key)).toEqual(['base-all', 'sub-one']);
+    expect(res.runtimeJs).toContain('base-all');
+    expect(res.runtimeJs).toContain('sub-one');
+    expect(res.runtimeJs).toContain('SUB_LOC_1');
+    expect(res.runtimeJs).not.toContain('--ag-sidebar-bg:');
+    expect(() => new Function(res.loaderJs)).not.toThrow();
+    expect(() => new Function(res.runtimeJs)).not.toThrow();
   });
 
-  it('builds valid GHL Custom JS and HTML tag loader snippets with defer', () => {
+  it('builds valid GHL Custom JS, 2-Line Split, and HTML tag loader snippets without minute cache-busters', () => {
     const ghlJs = buildLoaderSnippet({
       origin: 'https://themes.ad-ios.com/',
       slug: 'client-portal',
@@ -327,14 +348,26 @@ describe('hosted JS compiler and loader snippet', () => {
     expect(ghlJs).toContain('https://themes.ad-ios.com/scripts/client-portal.js');
     expect(ghlJs).toContain('Target: Location ID: ABC123');
     expect(ghlJs).toContain('s.defer = true');
+    expect(ghlJs).not.toContain('Date.now()');
+    expect(ghlJs).toContain('adios_theme_cache_client-portal_');
     expect(() => new Function(ghlJs)).not.toThrow();
+
+    const splitJs = buildLoaderSnippet({
+      origin: 'https://themes.ad-ios.com',
+      slug: 'client-portal',
+      style: 'split-js',
+    });
+    expect(splitJs).toContain("s.setAttribute('data-css-mode', 'external')");
+    expect(splitJs).not.toContain('localStorage');
+    expect(splitJs).not.toContain('Date.now()');
+    expect(() => new Function(splitJs)).not.toThrow();
 
     const htmlTag = buildLoaderSnippet({
       origin: 'https://themes.ad-ios.com',
       slug: 'client-portal',
       style: 'html-tag',
     });
-    expect(htmlTag).toBe('<script src="https://themes.ad-ios.com/scripts/client-portal.js" defer></script>');
+    expect(htmlTag).toBe('<script src="https://themes.ad-ios.com/scripts/client-portal.js" fetchpriority="high" defer></script>');
   });
 });
 
@@ -478,7 +511,8 @@ describe('GHL v2 layout fixes and AppUtils SPA integration', () => {
 
     expect(() => new Function(out.js)).not.toThrow();
     expect(() => new Function(compact.js)).not.toThrow();
-    expect(() => new Function(hosted.hostedJs)).not.toThrow();
+    expect(() => new Function(hosted.loaderJs)).not.toThrow();
+    expect(() => new Function(hosted.runtimeJs)).not.toThrow();
   });
 
   it('makes diagnose() wait/retry until #sidebar-v2 has nav links and caps at 10 s', async () => {
@@ -595,46 +629,38 @@ describe('GHL v2 layout fixes and AppUtils SPA integration', () => {
     }
   });
 
-  it('produces standalone @import-free hostedCss, 0ms localStorage cache loader, and fast CSS/preload snippets', () => {
+  it('produces @import-free sidecarCss, hash-versioned localStorage cache loader, and clean external-CSS split snippets', () => {
     const cfg = createDefaultThemeConfig();
     cfg.id = 'fast-load-test';
     const res = compileHostedScript([cfg], { slug: 'fast-load-test', compact: true });
 
     expect(res.cssFilename).toBe('fast-load-test.css');
-    expect(res.hostedCss.length).toBeGreaterThan(200);
-    expect(res.hostedCss).not.toContain('@import');
-    expect(res.hostedJs).toContain('adios_theme_cache_fast-load-test');
-    expect(res.hostedJs).toContain('fonts.googleapis.com');
-    expect(res.hostedJs).toContain('preconnect');
-    expect(() => new Function(res.hostedJs)).not.toThrow();
+    expect(res.sidecarCss.length).toBeGreaterThan(200);
+    expect(res.sidecarCss).not.toContain('@import');
+    expect(res.runtimeJs).toContain('adios_theme_cache_');
+    expect(res.runtimeJs).toContain('fonts.googleapis.com');
+    expect(res.runtimeJs).toContain('preconnect');
+    expect(() => new Function(res.loaderJs)).not.toThrow();
+    expect(() => new Function(res.runtimeJs)).not.toThrow();
 
     const ghlJs = buildLoaderSnippet({
       origin: 'https://themes.ad-ios.com',
       slug: 'fast-load-test',
       style: 'ghl-js',
     });
-    expect(ghlJs).toContain('adios_theme_cache_fast-load-test');
+    expect(ghlJs).toContain('adios_theme_cache_fast-load-test_');
     expect(ghlJs).toContain('adios_active_theme_');
     expect(ghlJs).toContain('preconnect');
+    expect(ghlJs).not.toContain('Date.now()');
     expect(() => new Function(ghlJs)).not.toThrow();
 
     const cssImport = buildLoaderSnippet({
       origin: 'https://themes.ad-ios.com',
       slug: 'fast-load-test',
       style: 'css-import',
-      version: 1700000000,
     });
-    expect(cssImport).toContain('@import url("https://themes.ad-ios.com/scripts/fast-load-test.css?v=1700000000");');
-
-    const fastHead = buildLoaderSnippet({
-      origin: 'https://themes.ad-ios.com',
-      slug: 'fast-load-test',
-      style: 'fast-head',
-      version: 1700000000,
-    });
-    expect(fastHead).toContain('rel="preconnect"');
-    expect(fastHead).toContain('rel="preload" href="https://themes.ad-ios.com/scripts/fast-load-test.css?v=1700000000" as="style"');
-    expect(fastHead).toContain('rel="preload" href="https://themes.ad-ios.com/scripts/fast-load-test.js?v=1700000000" as="script"');
+    expect(cssImport).toContain('@import url("https://themes.ad-ios.com/scripts/fast-load-test.css");');
+    expect(cssImport).not.toContain('?v=');
   });
 });
 
@@ -1175,7 +1201,7 @@ describe('Controller lifecycle: narrow observer, destroy, and source-scoped regi
     locB.targeting.locationId = 'LOC_B';
 
     const hosted = compileHostedScript([base], { slug: 'agency-main', compact: false });
-    expect(hosted.hostedJs).toContain('"sourceId":"agency-main"');
+    expect(hosted.runtimeJs).toContain('sourceId: "agency-main"');
 
     const html = createMockEl('html');
     const head = createMockEl('head');

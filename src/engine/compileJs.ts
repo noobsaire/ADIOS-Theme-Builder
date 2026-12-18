@@ -1,9 +1,16 @@
 import { GHL_FLYOUT_SUBROUTES, GHL_MENU_ID_MAP, GHL_SELECTORS } from './ghlSelectors';
 import { extractLocationId, slugifyThemeId, type ThemeConfig } from './schema';
 
+export interface HostedThemeCssRef {
+  cssFilename: string;
+  cssHash: string;
+  fontUrls: string[];
+}
+
 export interface CompileJsOptions {
   compact?: boolean;
   sourceId?: string;
+  hostedCssManifest?: Record<string, HostedThemeCssRef>;
 }
 
 function safeSerializeJson(data: unknown): string {
@@ -58,11 +65,18 @@ export interface RuntimeThemePayload {
     badge: string;
     order: number;
   }>;
+  hostedCss?: HostedThemeCssRef;
 }
 
-export function buildRuntimeThemePayload(themes: ThemeConfig[]): RuntimeThemePayload[] {
-  return themes.map((cfg) => ({
-    key: slugifyThemeId(cfg.id || cfg.name, 'adios-theme'),
+export function buildRuntimeThemePayload(
+  themes: ThemeConfig[],
+  hostedCssManifest?: Record<string, HostedThemeCssRef>
+): RuntimeThemePayload[] {
+  return themes.map((cfg) => {
+    const key = slugifyThemeId(cfg.id || cfg.name, 'adios-theme');
+    const hostedCss = hostedCssManifest?.[key];
+    return {
+      key,
     name: cfg.name,
     brand: {
       name: cfg.brand.name,
@@ -106,7 +120,9 @@ export function buildRuntimeThemePayload(themes: ThemeConfig[]): RuntimeThemePay
       badge: m.badge,
       order: idx,
     })),
-  }));
+      ...(hostedCss ? { hostedCss } : {}),
+    };
+  });
 }
 
 function compactJs(source: string): string {
@@ -122,7 +138,9 @@ export function compileBundleJs(
   themes: ThemeConfig[],
   options?: CompileJsOptions
 ): string {
-  const payloadJson = safeSerializeJson(buildRuntimeThemePayload(themes));
+  const payloadJson = safeSerializeJson(
+    buildRuntimeThemePayload(themes, options?.hostedCssManifest)
+  );
   const selectorChainsJson = safeSerializeJson(
     Object.fromEntries(
       Object.entries(GHL_SELECTORS).map(([k, v]) => [k, [...v.shell, ...v.surfaces]])
@@ -130,9 +148,7 @@ export function compileBundleJs(
   );
   const flyoutsJson = safeSerializeJson(GHL_FLYOUT_SUBROUTES);
   const menuIdMapJson = safeSerializeJson(GHL_MENU_ID_MAP);
-  const registerOptsJson = options?.sourceId
-    ? safeSerializeJson({ sourceId: options.sourceId })
-    : '';
+  const sourceIdJson = options?.sourceId ? safeSerializeJson(options.sourceId) : '';
 
   const script = `/* ==========================================================================
  * AD-IOS Theme Builder — Custom JS Runtime (${themes.length} theme${themes.length === 1 ? '' : 's'})
@@ -146,6 +162,14 @@ export function compileBundleJs(
     var SELECTORS = ${selectorChainsJson};
     var FLYOUTS = ${flyoutsJson};
     var MENU_ID_MAP = ${menuIdMapJson};
+    var CURRENT_SCRIPT = document.currentScript || null;
+    var SCRIPT_CSS_MODE = CURRENT_SCRIPT && CURRENT_SCRIPT.getAttribute('data-adios-css-mode') === 'external'
+      ? 'external'
+      : 'managed';
+    var SCRIPT_BASE_DIR = (CURRENT_SCRIPT && CURRENT_SCRIPT.getAttribute('data-adios-base-dir')) || '';
+    if (!SCRIPT_BASE_DIR && CURRENT_SCRIPT && CURRENT_SCRIPT.src) {
+      SCRIPT_BASE_DIR = CURRENT_SCRIPT.src.replace(/[^/?#]+(?:[?#].*)?$/, '');
+    }
 
     function getAppUtils() {
       return window.AppUtils || null;
@@ -336,10 +360,85 @@ export function compileBundleJs(
     function keepHostedStyleLast() {
       var head = document.head;
       if (!head) return;
-      var styleEl = head.querySelector('style[id^="adios-hosted-css-"]');
+      var styleEl = head.querySelector('[id^="adios-hosted-css-"]');
       if (styleEl && styleEl.parentNode === head && head.lastElementChild !== styleEl) {
         head.appendChild(styleEl);
       }
+    }
+
+    function ensureHostedFonts(fontUrls) {
+      if (!Array.isArray(fontUrls) || fontUrls.length === 0) return;
+      var head = document.head || document.documentElement;
+      if (!head) return;
+      var preconnects = [
+        { href: 'https://fonts.googleapis.com', crossOrigin: false },
+        { href: 'https://fonts.gstatic.com', crossOrigin: true }
+      ];
+      for (var p = 0; p < preconnects.length; p++) {
+        var pc = preconnects[p];
+        if (!document.querySelector('link[rel="preconnect"][href="' + pc.href + '"]')) {
+          var pcLink = document.createElement('link');
+          pcLink.rel = 'preconnect';
+          pcLink.href = pc.href;
+          if (pc.crossOrigin) pcLink.crossOrigin = '';
+          head.appendChild(pcLink);
+        }
+      }
+      for (var i = 0; i < fontUrls.length; i++) {
+        var href = fontUrls[i];
+        if (href && !document.querySelector('link[data-adios-font="' + href + '"]')) {
+          var link = document.createElement('link');
+          link.rel = 'stylesheet';
+          link.href = href;
+          link.setAttribute('data-adios-font', href);
+          head.appendChild(link);
+        }
+      }
+    }
+
+    function mountHostedStyleText(slug, cssHash, cssText) {
+      var head = document.head || document.documentElement;
+      if (!head) return;
+      var styleId = 'adios-hosted-css-' + slug;
+      var existing = document.getElementById(styleId);
+      if (existing && existing.tagName !== 'STYLE') {
+        existing.remove();
+        existing = null;
+      }
+      if (!existing) {
+        existing = document.createElement('style');
+        existing.id = styleId;
+        head.appendChild(existing);
+      }
+      existing.setAttribute('data-css-hash', cssHash);
+      if (existing.textContent !== cssText) {
+        existing.textContent = cssText;
+      }
+      keepHostedStyleLast();
+    }
+
+    function mountHostedLinkFallback(slug, cssHash, cssUrl) {
+      var head = document.head || document.documentElement;
+      if (!head) return;
+      var styleId = 'adios-hosted-css-' + slug;
+      var existing = document.getElementById(styleId);
+      if (existing && existing.tagName === 'LINK' && existing.getAttribute('data-css-hash') === cssHash) {
+        keepHostedStyleLast();
+        return;
+      }
+      if (existing) existing.remove();
+      var link = document.createElement('link');
+      link.id = styleId;
+      link.rel = 'stylesheet';
+      link.href = cssUrl;
+      link.setAttribute('data-css-hash', cssHash);
+      head.appendChild(link);
+      keepHostedStyleLast();
+    }
+
+    function removeHostedStyle(slug) {
+      var el = document.getElementById('adios-hosted-css-' + slug);
+      if (el) el.remove();
     }
 
     function renderPrivacyButtonContent(btn, isOn) {
@@ -1054,6 +1153,7 @@ export function compileBundleJs(
       var observedSidebar = null;
       var observedHeader = null;
       var fallbackActive = false;
+      var cssFetchSeq = 0;
 
       function getAllThemes() {
         var flat = [];
@@ -1064,6 +1164,89 @@ export function compileBundleJs(
           }
         }
         return flat;
+      }
+
+      function findSourceForTheme(theme) {
+        if (!theme) return null;
+        for (var i = 0; i < sources.length; i++) {
+          if (sources[i].themes.indexOf(theme) !== -1) return sources[i];
+        }
+        return null;
+      }
+
+      function removeInactiveManagedStyles(activeSlug) {
+        for (var i = 0; i < sources.length; i++) {
+          var src = sources[i];
+          if (src.cssMode === 'managed' && src.sourceId && src.sourceId !== '__default__' && src.sourceId !== activeSlug) {
+            removeHostedStyle(src.sourceId);
+          }
+        }
+      }
+
+      function syncHostedStyles(theme) {
+        if (!theme) {
+          cssFetchSeq++;
+          removeInactiveManagedStyles('');
+          return;
+        }
+        var bucket = findSourceForTheme(theme);
+        var activeSlug = bucket && bucket.cssMode === 'managed' ? bucket.sourceId : '';
+        removeInactiveManagedStyles(activeSlug);
+
+        if (!bucket || !theme.hostedCss) return;
+        var hc = theme.hostedCss;
+        ensureHostedFonts(hc.fontUrls);
+        if (bucket.cssMode === 'external') return;
+
+        var slug = bucket.sourceId;
+        if (!slug || slug === '__default__') return;
+        var existing = document.getElementById('adios-hosted-css-' + slug);
+        if (existing && existing.getAttribute('data-css-hash') === hc.cssHash) {
+          keepHostedStyleLast();
+          return;
+        }
+
+        var cacheKey = 'adios_theme_cache_' + slug + '_' + theme.key;
+        try {
+          var raw = localStorage.getItem(cacheKey);
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (parsed && parsed.hash === hc.cssHash && typeof parsed.css === 'string') {
+              mountHostedStyleText(slug, hc.cssHash, parsed.css);
+              return;
+            }
+          }
+        } catch (e) {}
+
+        var cssUrl = (bucket.baseDir || '') + hc.cssFilename;
+        if (!cssUrl) return;
+        var reqId = ++cssFetchSeq;
+        var targetKey = theme.key;
+
+        if (typeof window.fetch === 'function') {
+          window.fetch(cssUrl, { credentials: 'omit' })
+            .then(function (res) {
+              if (!res.ok) throw new Error('HTTP ' + res.status);
+              return res.text();
+            })
+            .then(function (cssText) {
+              if (destroyed || reqId !== cssFetchSeq || activeKey !== targetKey) return;
+              mountHostedStyleText(slug, hc.cssHash, cssText);
+              try {
+                localStorage.setItem(cacheKey, JSON.stringify({
+                  hash: hc.cssHash,
+                  css: cssText,
+                  fontUrls: hc.fontUrls || []
+                }));
+              } catch (e) {}
+            })
+            .catch(function () {
+              if (destroyed || reqId !== cssFetchSeq || activeKey !== targetKey) return;
+              mountHostedLinkFallback(slug, hc.cssHash, cssUrl);
+            });
+        } else {
+          mountHostedLinkFallback(slug, hc.cssHash, cssUrl);
+        }
       }
 
       function bindStoreEvents() {
@@ -1184,6 +1367,7 @@ export function compileBundleJs(
           patchManager.restoreAll();
           drainObservers();
           activeKey = '';
+          syncHostedStyles(null);
           syncObservers();
           return;
         }
@@ -1201,6 +1385,7 @@ export function compileBundleJs(
         html.setAttribute('data-ag-topbar', theme.layout.navMode === 'topbar' ? 'true' : 'false');
         try { localStorage.setItem(cacheScopeKey, theme.key); } catch (e) {}
 
+        syncHostedStyles(theme);
         syncObservers();
       }
 
@@ -1262,19 +1447,21 @@ export function compileBundleJs(
         register: function (list, opts) {
           if (destroyed) return;
           var incoming = Array.isArray(list) ? list.slice() : [];
+          var cssMode = opts && opts.cssMode === 'external' ? 'external' : 'managed';
+          var baseDir = opts && typeof opts.baseDir === 'string' ? opts.baseDir : '';
           if (opts && opts.replace === true) {
-            sources = [{ sourceId: opts.sourceId || '__default__', themes: incoming }];
+            sources = [{ sourceId: opts.sourceId || '__default__', cssMode: cssMode, baseDir: baseDir, themes: incoming }];
           } else if (opts && opts.sourceId) {
             var replaced = false;
             for (var i = 0; i < sources.length; i++) {
               if (sources[i].sourceId === opts.sourceId) {
-                sources[i] = { sourceId: opts.sourceId, themes: incoming };
+                sources[i] = { sourceId: opts.sourceId, cssMode: cssMode, baseDir: baseDir, themes: incoming };
                 replaced = true;
                 break;
               }
             }
             if (!replaced) {
-              sources.push({ sourceId: opts.sourceId, themes: incoming });
+              sources.push({ sourceId: opts.sourceId, cssMode: cssMode, baseDir: baseDir, themes: incoming });
             }
           } else {
             var bucket = null;
@@ -1285,7 +1472,7 @@ export function compileBundleJs(
               }
             }
             if (!bucket) {
-              bucket = { sourceId: '__default__', themes: [] };
+              bucket = { sourceId: '__default__', cssMode: 'external', baseDir: '', themes: [] };
               sources.push(bucket);
             }
             incoming.forEach(function (item) {
@@ -1392,6 +1579,8 @@ export function compileBundleJs(
           flyoutManager.teardown();
           cleanupInjected();
           patchManager.restoreAll();
+          cssFetchSeq++;
+          removeInactiveManagedStyles('');
 
           var html = document.documentElement;
           if (html) {
@@ -1451,7 +1640,11 @@ export function compileBundleJs(
     if (!window.__ADIOS_THEME_CONTROLLER__) {
       window.__ADIOS_THEME_CONTROLLER__ = createController();
     }
-    window.__ADIOS_THEME_CONTROLLER__.register(INCOMING_THEMES${registerOptsJson ? ', ' + registerOptsJson : ''});
+    window.__ADIOS_THEME_CONTROLLER__.register(INCOMING_THEMES${
+      sourceIdJson
+        ? `, { sourceId: ${sourceIdJson}, cssMode: SCRIPT_CSS_MODE, baseDir: SCRIPT_BASE_DIR }`
+        : ''
+    });
   } catch (err) {
     if (window.console && console.warn) {
       console.warn('[AD-IOS Theme Builder] Runtime notice:', err);

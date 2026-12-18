@@ -23,7 +23,7 @@ Builder SPA (src/components/, src/state/themeStore.ts)
 
 ### Key Boundaries
 
-- **`src/engine/`**: Zero React imports. Pure TypeScript modules (`schema.ts`, `templates.ts`, `colorEngine.ts`, `ghlSelectors.ts`, `compileCss.ts`, `compileJs.ts`, `compileHostedJs.ts`, `index.ts`).
+- **`src/engine/`**: Zero React imports. Pure TypeScript modules (`schema.ts`, `templates.ts`, `colorEngine.ts`, `ghlSelectors.ts`, `hash.ts`, `compileCss.ts`, `compileJs.ts`, `compileHostedJs.ts`, `index.ts`).
 - **`src/state/themeStore.ts`**: Zustand store managing active `ThemeConfig`, undo/redo history, saved local theme library (`localStorage`), and preview state.
 - **`server/index.mjs`**: Zero-dependency Node HTTP server handling both the authenticated builder SPA/API and public GHL script hosting.
 
@@ -62,23 +62,27 @@ Builder SPA (src/components/, src/state/themeStore.ts)
 - **SPA lifecycle & teardown**: Hooks `history.pushState`/`replaceState`, `popstate`, `routeLoaded`, `routeChangeEvent`, and `AppUtils.StoreEvents`. Splits cheap synchronous `applyAttributes()` from debounced/idle `patchDom()`. Uses a narrowed `MutationObserver` on `#sidebar-v2` and `.hl_header` (with a self-disconnecting `#app` mount fallback and an `isPatching` self-mutation guard). `destroy()` disconnects observers, cancels timers, restores `history` hooks and event listeners, tears down injected nodes + patched DOM, clears `data-ag-*`/`data-ghl-location-id`, and deletes `window.__ADIOS_THEME_CONTROLLER__`.
 - **Diagnostics**: `window.__ADIOS_THEME_CONTROLLER__.diagnose()` (or `?adios_debug=1`) waits/retries up to 10 s for `#sidebar-v2` nav links to mount, then returns an array of selector group match counts and first matched selectors; context, active theme, `AppUtils` presence, and computed colors are logged separately. The builder Selector Health panel accepts `JSON.stringify(await window.__ADIOS_THEME_CONTROLLER__.diagnose())` pasted from the GHL DevTools console because the pages are on separate origins.
 
-### Hosted Script & Loaders (`compileHostedJs.ts`)
+### Hosted Script & Loaders (`compileHostedJs.ts`, `hash.ts`)
 
-- `compileHostedScript()` bundles Google Fonts `<link>` injection, inline scoped CSS (`<style id="adios-hosted-css-<slug>">`), `localStorage` caching (`adios_theme_cache_<slug>`), and the runtime JS into `<slug>.js`, plus emits `<slug>.css` as a sidecar.
-- `buildLoaderSnippet()` generates `ghl-js`, `css-import`, `fast-head`, or `html-tag` install snippets.
-- **Known limitations (Issue #4)**:
-  - The `ghl-js` loader appends `?v=` + `Math.floor(Date.now() / 60000)` (cache-busting every minute).
-  - The same CSS is shipped inside `<slug>.js`, served separately as `<slug>.css`, and cached in `localStorage` without a content-hash version check.
+- `compileHostedScript()` splits hosted delivery into immutable content-hashed assets (12-char SHA-256 hex digest computed synchronously in `hash.ts` and verified server-side via `node:crypto`) behind a tiny stable `/scripts/<slug>.js` bootstrapper (~1.3 KB):
+  - **JS-only runtime** (`<slug>.runtime.<jsHash>.js`): pure `compileBundleJs()` output with **zero embedded CSS**, carrying a per-theme `hostedCssManifest` (`cssFilename`, `cssHash`, `fontUrls`).
+  - **Per-theme isolated CSS** (`<slug>.<themeKey>.<cssHash>.css`): one `@import`-free `compileThemeCss()` file per unique theme. On route/sub-account switches, `compileJs.ts` mounts only the active sub-account's stylesheet (`<style id="adios-hosted-css-<slug>" data-css-hash="...">`), checks hash-versioned `localStorage` (`adios_theme_cache_<slug>_<themeKey>`) for 0ms repeat paint, falls back to `<link rel="stylesheet">` if `fetch()` is blocked by CSP `connect-src`, and unmounts the stylesheet on unthemed routes or `destroy()`.
+  - **Optional sidecar CSS** (`<slug>.css`): `@import`-free `compileThemeCss()` / `compileBundleCss()` output for 2-Line Split `@import` installs.
+- `buildLoaderSnippet()` enforces **one authoritative CSS delivery path per install mode** (no per-minute `Date.now() / 60000` cache-buster, no `fast-head` duplicate CSS):
+  - `ghl-js` *(Default / Recommended)*: 1-paste Custom JS loader with hash-versioned `localStorage` 0ms repeat paint + stable `/scripts/<slug>.js`.
+  - `css-import` + `split-js` *(Optional 2-Line Split)*: `@import url("<origin>/scripts/<slug>.css");` paired with `data-css-mode="external"` so the runtime skips `<style>` injection and `localStorage` CSS caching.
+  - `html-tag`: `<script src="<origin>/scripts/<slug>.js" fetchpriority="high" defer></script>`.
 
 ## 3. Hosting Server & Deployment (`server/index.mjs`)
 
 | Route | Auth (Traefik) | Behavior |
 | --- | --- | --- |
 | `GET /healthz` | Internal / Healthcheck | Returns `200 ok` |
-| `GET/HEAD/OPTIONS /scripts/<slug>.(js\|css)` | **Public** (priority 200) | Serves persisted script/CSS with `Access-Control-Allow-Origin: *`, `Cross-Origin-Resource-Policy: cross-origin`, weak `ETag` (`304` support), `gzip` compression, and `Cache-Control` (`max-age=300, stale-while-revalidate=86400` when `?v=` present; `max-age=60, must-revalidate` otherwise) |
-| `GET /api/scripts` | Basic Auth | Lists published slugs, sizes, URLs, versions, and metadata from `SCRIPTS_DIR` |
-| `POST /api/scripts` | Basic Auth | Validates slug (`^[a-z0-9][a-z0-9-]{0,63}$`) and size limits (1 MB request body, 750 KB JS/CSS), writes atomically via temp file + `rename`, stores `<slug>.meta.json` |
-| `DELETE /api/scripts/<slug>` | Basic Auth | Deletes `.js`, `.css`, and `.meta.json` |
+| `GET/HEAD/OPTIONS /scripts/<slug>.(js\|css)` | **Public** (priority 200) | Stable entry pointer / sidecar with CORS, CORP, weak `ETag` (`304`), `gzip`, and `Cache-Control: public, max-age=60, must-revalidate` (Cloudflare CDN auto-revalidates updates without manual purges) |
+| `GET/HEAD/OPTIONS /scripts/<slug>.runtime.<hash>.js` & `/scripts/<slug>.<themeKey>.<hash>.css` | **Public** (priority 200) | Immutable content-hashed assets with CORS, CORP, `ETag` (`304`), `gzip`, and `Cache-Control: public, max-age=31536000, immutable` (edge-cached by Cloudflare CDN) |
+| `GET /api/scripts` | Basic Auth | Lists published stable slugs with runtime hash/size, per-theme CSS manifests, URLs, and metadata from `SCRIPTS_DIR` |
+| `POST /api/scripts` | Basic Auth | Validates slug, per-file size limits (2 MB request body, 750 KB per file), and SHA-256 content hashes; atomically writes hashed files before updating `<slug>.js`/`<slug>.css`; retains 1 prior release's hashed files to prevent mid-deploy 404s and prunes older orphans |
+| `DELETE /api/scripts/<slug>` | Basic Auth | Deletes `.js`, `.css`, `.meta.json`, and all hashed `.runtime.*.js` / `.*.*.css` files for that slug |
 | `GET /*` | Basic Auth | Serves built SPA from `DIST_DIR` (`immutable` cache for `/assets/*`, `no-cache` for `.html`, SPA fallback to `index.html`) |
 
 ## 4. GHL Selector Strategy & Live DOM Ground Truth

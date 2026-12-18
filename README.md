@@ -27,13 +27,13 @@ npm run build                    # tsc --noEmit && vite build
 
 Open **Export** in the builder header (`src/components/modals/ExportModal.tsx`). You can export a **Single Theme** or a **Multi-Theme Bundle** (where exact `Location ID` themes override an `All Sub-Accounts` base theme).
 
-### Option A — Hosted Script (Recommended)
+### Option A — Hosted Script & Deploy to Live (Recommended)
 
-1. Publish from the **Hosted** tab (`POST /api/scripts`), which writes `/scripts/<slug>.js` and `/scripts/<slug>.css` on the hosting server.
-2. Copy the generated loader snippet into **GHL Agency → Settings → Company → White Label**:
-   - **`ghl-js`** *(Custom JS)*: Injects cached CSS from `localStorage` and loads `/scripts/<slug>.js` with `defer`.
-   - **`css-import`** *(Custom CSS, top of box)*: `@import url("<origin>/scripts/<slug>.css?v=...")` for render-blocking CSS.
-   - **`fast-head`** / **`html-tag`**: Preconnect/preload tags or `<script defer>` tag for custom head injection.
+1. Click **Deploy to live** in the **Hosted** tab (`POST /api/scripts`), which writes immutable content-hashed assets (`/scripts/<slug>.runtime.<hash>.js` and per-theme `/scripts/<slug>.<themeKey>.<hash>.css`, cached `immutable` for Cloudflare Edge CDN) behind a tiny stable `/scripts/<slug>.js` bootstrapper (`ETag` + `max-age=60, must-revalidate`).
+2. Paste your chosen single-CSS-path snippet once into **GHL Agency → Settings → Company → White Label** (future **Deploy to live** updates propagate automatically without re-pasting):
+   - **1-Paste Custom JS *(Recommended)***: Mounts only the active sub-account's hashed CSS (with hash-versioned `localStorage` 0ms repeat paint and `<link>` CSP fallback), swaps cleanly on sub-account switch, and unmounts on unthemed routes.
+   - **2-Line Split *(Optional)***: `@import url("<origin>/scripts/<slug>.css");` in Custom CSS paired with a `data-css-mode="external"` JS loader in Custom JS (zero duplicate `<style>` injection).
+   - **`<script>` Tag**: `<script src="<origin>/scripts/<slug>.js" fetchpriority="high" defer></script>` for custom head injection.
 
 ### Option B — Direct Custom CSS & Custom JS Paste
 

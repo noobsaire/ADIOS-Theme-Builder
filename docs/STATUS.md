@@ -29,10 +29,12 @@ Quick reference for current architecture, live GoHighLevel (GHL) ground-truth fi
   - **Remaining preview vs production gap**: Preview now executes production CSS + compiled runtime JS on all 5 Classic fixtures and includes sanitized live outbound-message and opportunity-card fragments; uncaptured `/login` and `/agency` routes remain outside fixture coverage.
 - **P3 (Issue #3 — Complete)**: `compileBundleCss()` groups identical generated structural sections under combined `:is()` theme roots while keeping tokens, theme-dependent overrides, and custom CSS scoped. Intentionally global custom CSS retains the original theme-by-theme cascade order. On the first five shipped templates, compact bundle CSS fell from `85,204 B` to `60,762 B` (`−28.7%`); total CSS + JS fell from `139,520 B` to `115,078 B` (`−17.5%`). Single-theme CSS remains `14,585 B`.
 
+- **P4 (Issue #4 — Complete)**: Split hosted delivery into immutable content-hashed assets (`<slug>.runtime.<jsHash>.js` with zero embedded CSS + per-theme `<slug>.<themeKey>.<cssHash>.css`, `Cache-Control: public, max-age=31536000, immutable` for Cloudflare Edge CDN) behind a tiny stable `/scripts/<slug>.js` bootstrapper (`1.3 KB`, `ETag` + `max-age=60, must-revalidate`). Enforced one authoritative CSS path per install mode (`1-Paste Custom JS` with hash-versioned `localStorage` + `<link>` CSP fallback vs. `2-Line Split` `@import` + `data-css-mode="external"`), added per-subaccount CSS isolation (each sub-account loads only its own `13.9–19.5 KB` CSS instead of a `57.6 KB` 5-theme stylesheet, unmounting on unthemed routes), added 1-release file retention in `server/index.mjs`, and upgraded `ExportModal.tsx` to **Deploy to live**.
+
 ## Top Priorities (See [`docs/ROADMAP.md`](ROADMAP.md))
 
-1. **Fix hosted caching & CSS duplication (Issue #4)** — replace per-minute `?v=` cache-busting with content-hashed immutable assets and a single CSS source of truth. P3 now provides smaller CSS output for hosted asset versioning and caching.
-2. **P2 audit closeout** — capture an unauthenticated `/login` screen when that session is readily available. Current browser access is authenticated; this did not block P3.
+1. **P2 audit closeout** — capture an unauthenticated `/login` screen when that session is readily available.
+2. **Next feature wave** — extra GHL runtime features (live menu counts, notification pop-ups, favourites, multi-language/RTL, device-size preview) on top of the P4 hosted pipeline.
 
 ## Reference Map
 

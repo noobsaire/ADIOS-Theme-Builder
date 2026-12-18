@@ -30,17 +30,29 @@ import { ModalDialog } from '../ui/ModalDialog';
 import { SegmentedControl } from '../ui/SegmentedControl';
 
 type ExportTab = 'hosted' | 'css' | 'js' | 'guide';
-type HostedView = 'ghl-js' | 'css-import' | 'fast-head' | 'html-tag' | 'hosted-source';
+type HostedView = 'ghl-js' | 'split' | 'html-tag' | 'hosted-source';
 
 interface HostedScriptRecord {
   slug: string;
   filename: string;
   url: string;
   bytes: number;
+  loaderBytes?: number;
+  runtimeFilename?: string;
+  runtimeUrl?: string;
+  runtimeHash?: string;
+  runtimeBytes?: number;
+  themes?: Array<{
+    key: string;
+    name: string;
+    cssFilename: string;
+    cssUrl: string;
+    cssHash: string;
+    cssBytes: number;
+  }>;
   cssFilename?: string;
   cssUrl?: string;
   cssBytes?: number;
-  version?: number;
   updatedAt: string;
   themeName: string;
   mode: 'single' | 'bundle';
@@ -106,11 +118,14 @@ export function ExportModal({
   const [publishResult, setPublishResult] = useState<{
     url: string;
     filename: string;
-    bytes: number;
+    loaderBytes: number;
+    runtimeFilename: string;
+    runtimeHash: string;
+    runtimeBytes: number;
+    themeCount: number;
     cssUrl?: string;
     cssFilename?: string;
     cssBytes?: number;
-    version?: number;
     updatedAt: string;
   } | null>(null);
   const [vpsOffline, setVpsOffline] = useState(false);
@@ -152,27 +167,53 @@ export function ExportModal({
 
   const hosted = useMemo(() => {
     const themes = exportMode === 'bundle' ? activeBundleThemes : [config];
-    return compileHostedScript(themes, { slug: effectiveSlug, compact });
-  }, [exportMode, activeBundleThemes, config, effectiveSlug, compact]);
+    return compileHostedScript(themes, {
+      slug: effectiveSlug,
+      compact,
+      origin: publicBaseUrl,
+    });
+  }, [exportMode, activeBundleThemes, config, effectiveSlug, compact, publicBaseUrl]);
 
-  const activeVersion = useMemo(() => {
-    if (publishResult?.filename === hosted.filename && publishResult.version) {
-      return publishResult.version;
-    }
-    const existing = vpsScripts.find((s) => s.slug === hosted.slug);
-    return existing?.version;
-  }, [publishResult, hosted.filename, hosted.slug, vpsScripts]);
-
-  const loaderSnippet = useMemo(
+  const ghlJsSnippet = useMemo(
     () =>
       buildLoaderSnippet({
         origin: publicBaseUrl,
         slug: hosted.slug,
         targetSummary: hosted.targetSummary,
-        style: hostedView === 'hosted-source' ? 'ghl-js' : hostedView,
-        version: hostedView === 'css-import' || hostedView === 'fast-head' ? activeVersion : undefined,
+        style: 'ghl-js',
       }),
-    [publicBaseUrl, hosted.slug, hosted.targetSummary, hostedView, activeVersion]
+    [publicBaseUrl, hosted.slug, hosted.targetSummary]
+  );
+
+  const cssImportSnippet = useMemo(
+    () =>
+      buildLoaderSnippet({
+        origin: publicBaseUrl,
+        slug: hosted.slug,
+        style: 'css-import',
+      }),
+    [publicBaseUrl, hosted.slug]
+  );
+
+  const splitJsSnippet = useMemo(
+    () =>
+      buildLoaderSnippet({
+        origin: publicBaseUrl,
+        slug: hosted.slug,
+        targetSummary: hosted.targetSummary,
+        style: 'split-js',
+      }),
+    [publicBaseUrl, hosted.slug, hosted.targetSummary]
+  );
+
+  const htmlTagSnippet = useMemo(
+    () =>
+      buildLoaderSnippet({
+        origin: publicBaseUrl,
+        slug: hosted.slug,
+        style: 'html-tag',
+      }),
+    [publicBaseUrl, hosted.slug]
   );
 
   const fetchVpsScripts = useCallback(async () => {
@@ -236,8 +277,16 @@ export function ExportModal({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           slug: hosted.slug,
-          code: hosted.hostedJs,
-          css: hosted.hostedCss,
+          loaderJs: hosted.loaderJs,
+          runtimeJs: hosted.runtimeJs,
+          runtimeHash: hosted.runtimeHash,
+          themeAssets: hosted.themeAssets.map((t) => ({
+            key: t.key,
+            name: t.name,
+            css: t.css,
+            cssHash: t.cssHash,
+          })),
+          sidecarCss: hosted.sidecarCss,
           meta: {
             themeName:
               exportMode === 'bundle'
@@ -253,27 +302,30 @@ export function ExportModal({
       if (!contentType.includes('application/json')) {
         setVpsOffline(true);
         setVpsError(
-          'VPS hosting API is not reachable from local dev. Open on https://themes.ad-ios.com to save directly, or download the .js file below.'
+          'VPS hosting API is not reachable from local dev. Open on https://themes.ad-ios.com to deploy live to your VPS.'
         );
         return;
       }
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        setVpsError(data.error || 'Failed to save script to VPS.');
+        setVpsError(data.error || 'Failed to deploy script to VPS.');
         return;
       }
       setVpsOffline(false);
       setPublishResult({
         url: data.url,
         filename: data.filename,
-        bytes: data.bytes,
+        loaderBytes: data.loaderBytes,
+        runtimeFilename: data.runtimeFilename,
+        runtimeHash: data.runtimeHash,
+        runtimeBytes: data.runtimeBytes,
+        themeCount: Array.isArray(data.themes) ? data.themes.length : hosted.themeAssets.length,
         cssUrl: data.cssUrl,
         cssFilename: data.cssFilename,
         cssBytes: data.cssBytes,
-        version: data.version,
         updatedAt: data.updatedAt,
       });
-      showToast(`Saved ${data.filename} to VPS`);
+      showToast(`Deployed ${data.filename} live (${data.runtimeHash})`);
       fetchVpsScripts();
     } catch {
       setVpsOffline(true);
@@ -310,7 +362,11 @@ export function ExportModal({
 
   const formatKb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
   const hostedOutputText =
-    hostedView === 'hosted-source' ? hosted.hostedJs : loaderSnippet;
+    hostedView === 'hosted-source'
+      ? hosted.loaderJs
+      : hostedView === 'html-tag'
+        ? htmlTagSnippet
+        : ghlJsSnippet;
 
   return (
     <ModalDialog
@@ -364,7 +420,7 @@ export function ExportModal({
             />
             <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-mono text-slate-600">
               {activeTab === 'hosted'
-                ? `Hosted JS ${formatKb(hosted.hostedBytes)}`
+                ? `Runtime ${formatKb(hosted.runtimeBytes)} · ${hosted.themeAssets.length} CSS`
                 : `CSS ${formatKb(compiled.stats.cssBytes)} · JS ${formatKb(compiled.stats.jsBytes)}`}
             </span>
           </div>
@@ -585,27 +641,16 @@ export function ExportModal({
               {/* Publish Action Row */}
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200/80">
                 <div className="text-[11px] text-slate-600">
-                  Contains: <strong>Google Fonts</strong> + <strong>Scoped CSS</strong> (
-                  {formatKb(hosted.cssBytes)}) + <strong>Runtime JS &amp; Targeting</strong> (
-                  {formatKb(hosted.jsBytes)})
+                  Entry: <strong>{formatKb(hosted.loaderBytes)}</strong> · Runtime:{' '}
+                  <strong>{formatKb(hosted.runtimeBytes)}</strong>{' '}
+                  <code className="font-mono text-[10px] text-slate-500">#{hosted.runtimeHash}</code>{' '}
+                  · Isolated CSS:{' '}
+                  <strong>
+                    {hosted.themeAssets.length} theme{hosted.themeAssets.length === 1 ? '' : 's'}
+                  </strong>
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadFile(
-                        hosted.filename,
-                        hosted.hostedJs,
-                        'application/javascript'
-                      )
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-[12px] font-semibold text-slate-700 cursor-pointer"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    Download {hosted.filename}
-                  </button>
-
                   <button
                     type="button"
                     disabled={publishing}
@@ -615,12 +660,12 @@ export function ExportModal({
                     {publishing ? (
                       <>
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        Saving to VPS...
+                        Deploying...
                       </>
                     ) : (
                       <>
                         <Rocket className="h-3.5 w-3.5" />
-                        Generate &amp; Save to VPS
+                        Deploy to live
                       </>
                     )}
                   </button>
@@ -633,12 +678,9 @@ export function ExportModal({
                   <div className="flex items-center gap-2 min-w-0">
                     <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
                     <span className="truncate">
-                      Saved <strong>{publishResult.filename}</strong> ({formatKb(publishResult.bytes)})
-                      {publishResult.cssFilename && publishResult.cssBytes
-                        ? ` + ${publishResult.cssFilename} (${formatKb(publishResult.cssBytes)})`
-                        : ''}{' '}
-                      to VPS — live at{' '}
-                      <code className="font-mono text-emerald-800">{publishResult.url}</code>
+                      Live at <code className="font-mono text-emerald-800">{publishResult.url}</code> ·{' '}
+                      runtime <code className="font-mono">#{publishResult.runtimeHash}</code> ({formatKb(publishResult.runtimeBytes)}) ·{' '}
+                      {publishResult.themeCount} isolated CSS file{publishResult.themeCount === 1 ? '' : 's'} — existing GHL installs update automatically.
                     </span>
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
@@ -676,8 +718,7 @@ export function ExportModal({
                   <Server className="h-3.5 w-3.5 text-slate-400 shrink-0 mt-0.5" />
                   <span>
                     Local dev preview detected — open the builder on{' '}
-                    <code className="font-mono">{AGENCY_BRAND.hostedBaseUrl}</code> to save directly into your VPS folder, or download{' '}
-                    <code className="font-mono">{hosted.filename}</code> manually.
+                    <code className="font-mono">{AGENCY_BRAND.hostedBaseUrl}</code> to deploy live to your VPS (proxied behind Cloudflare CDN), or use the raw Custom CSS / Custom JS tabs.
                   </span>
                 </div>
               )}
@@ -693,57 +734,123 @@ export function ExportModal({
                   value={hostedView}
                   onChange={setHostedView}
                   options={[
-                    { value: 'ghl-js', label: 'JS Loader (0ms Cache)' },
-                    { value: 'css-import', label: 'Fast CSS @import' },
-                    { value: 'fast-head', label: '<head> Preload' },
+                    { value: 'ghl-js', label: '1-Paste Custom JS (Recommended)' },
+                    { value: 'split', label: '2-Line Split (@import + JS)' },
                     { value: 'html-tag', label: '<script> Tag' },
-                    { value: 'hosted-source', label: `Full ${hosted.filename}` },
+                    { value: 'hosted-source', label: 'Inspect Bundle' },
                   ]}
                 />
 
-                <button
-                  type="button"
-                  onClick={() =>
-                    copyText(
-                      `hosted-${hostedView}`,
-                      hostedOutputText,
-                      hostedView === 'hosted-source'
-                        ? hosted.filename
-                        : hostedView === 'css-import'
-                          ? 'CSS @import'
-                          : hostedView === 'fast-head'
-                            ? '<head> Preload tags'
-                            : hostedView === 'html-tag'
-                              ? '<script> tag'
-                              : 'GHL Loader JS'
-                    )
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-1.5 text-[11.5px] font-semibold text-white cursor-pointer"
-                >
-                  {copiedKey === `hosted-${hostedView}` ? (
-                    <>
-                      <Check className="h-3.5 w-3.5" /> Copied!
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" />
-                      {hostedView === 'hosted-source'
-                        ? `Copy ${hosted.filename}`
-                        : hostedView === 'css-import'
-                          ? 'Copy CSS @import'
-                          : hostedView === 'fast-head'
-                            ? 'Copy <head> Tags'
-                            : hostedView === 'html-tag'
-                              ? 'Copy <script> Tag'
-                              : 'Copy GHL Loader JS'}
-                    </>
-                  )}
-                </button>
+                {hostedView !== 'split' && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copyText(
+                        `hosted-${hostedView}`,
+                        hostedOutputText,
+                        hostedView === 'hosted-source'
+                          ? hosted.filename
+                          : hostedView === 'html-tag'
+                            ? '<script> tag'
+                            : 'GHL Loader JS'
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-1.5 text-[11.5px] font-semibold text-white cursor-pointer"
+                  >
+                    {copiedKey === `hosted-${hostedView}` ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" /> Copied!
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" />
+                        {hostedView === 'hosted-source'
+                          ? `Copy ${hosted.filename}`
+                          : hostedView === 'html-tag'
+                            ? 'Copy <script> Tag'
+                            : 'Copy GHL Loader JS'}
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
 
-              <pre className="rounded-xl bg-slate-950 text-slate-100 p-4 text-[11.5px] font-mono overflow-auto max-h-[260px] adios-scroll border border-slate-800 whitespace-pre-wrap break-all">
-                {hostedOutputText}
-              </pre>
+              {hostedView === 'split' ? (
+                <div className="space-y-2.5">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-slate-700">
+                        Step 1 — Custom CSS (render-blocking @import)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => copyText('hosted-split-css', cssImportSnippet, 'CSS @import')}
+                        className="inline-flex items-center gap-1 rounded-md bg-slate-900 hover:bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
+                      >
+                        {copiedKey === 'hosted-split-css' ? (
+                          <>
+                            <Check className="h-3 w-3" /> Copied!
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3 w-3" /> Copy CSS @import
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    <pre className="rounded-xl bg-slate-950 text-slate-100 p-3 text-[11px] font-mono overflow-auto max-h-[110px] adios-scroll border border-slate-800 whitespace-pre-wrap break-all">
+                      {cssImportSnippet}
+                    </pre>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-slate-700">
+                        Step 2 — Custom JS (external CSS mode, no duplicate style injection)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => copyText('hosted-split-js', splitJsSnippet, 'External-CSS JS Loader')}
+                        className="inline-flex items-center gap-1 rounded-md bg-slate-900 hover:bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
+                      >
+                        {copiedKey === 'hosted-split-js' ? (
+                          <>
+                            <Check className="h-3 w-3" /> Copied!
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3 w-3" /> Copy JS Loader
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    <pre className="rounded-xl bg-slate-950 text-slate-100 p-3 text-[11px] font-mono overflow-auto max-h-[170px] adios-scroll border border-slate-800 whitespace-pre-wrap break-all">
+                      {splitJsSnippet}
+                    </pre>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {hostedView === 'hosted-source' && (
+                    <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-700 space-y-1">
+                      <div className="font-semibold text-slate-800">
+                        Immutable Content-Hashed Assets ({hosted.themeAssets.length + 1} files)
+                      </div>
+                      <div className="font-mono text-[10.5px] text-slate-600">
+                        • {hosted.runtimeFilename} ({formatKb(hosted.runtimeBytes)}, JS-only)
+                      </div>
+                      {hosted.themeAssets.map((asset) => (
+                        <div key={asset.key} className="font-mono text-[10.5px] text-slate-600">
+                          • {asset.cssFilename} ({formatKb(asset.cssBytes)}, {asset.name})
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <pre className="rounded-xl bg-slate-950 text-slate-100 p-4 text-[11.5px] font-mono overflow-auto max-h-[260px] adios-scroll border border-slate-800 whitespace-pre-wrap break-all">
+                    {hostedOutputText}
+                  </pre>
+                </>
+              )}
             </div>
 
             {/* Saved Scripts on VPS */}
@@ -778,11 +885,19 @@ export function ExportModal({
                               {item.filename}
                             </span>
                             <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-mono text-slate-600">
-                              {formatKb(item.bytes)}
+                              {item.runtimeBytes ? formatKb(item.runtimeBytes) : formatKb(item.bytes)}
                             </span>
+                            {item.runtimeHash && (
+                              <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-mono text-emerald-700">
+                                #{item.runtimeHash}
+                              </span>
+                            )}
                           </div>
                           <div className="text-[10.5px] text-slate-500 truncate">
                             {item.themeName} · {item.targetSummary}
+                            {item.themes && item.themes.length > 0
+                              ? ` · ${item.themes.length} CSS`
+                              : ''}
                           </div>
                         </div>
 
@@ -797,7 +912,6 @@ export function ExportModal({
                                     origin: publicBaseUrl,
                                     slug: item.slug,
                                     style: 'css-import',
-                                    version: item.version,
                                   }),
                                   `${item.slug}.css @import`
                                 )

@@ -62,6 +62,7 @@ export * from './schema';
 export * from './templates';
 export * from './colorEngine';
 export * from './ghlSelectors';
+export * from './hash';
 export * from './compileCss';
 export * from './compileJs';
 export * from './compileHostedJs';
