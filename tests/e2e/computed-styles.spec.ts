@@ -12,6 +12,81 @@ async function getPreviewFrame(page: Page): Promise<Frame> {
 }
 
 test.describe('Classic GHL fixture computed styles', () => {
+  test('keeps compiled tokens and sidebar styles correct across the first five shipped themes', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    await page.goto('/');
+
+    const templateSection = page.locator('[data-tour-section="template"]');
+    const accordion = templateSection.getByRole('button').first();
+    if ((await accordion.getAttribute('aria-expanded')) !== 'true') await accordion.click();
+
+    const samples = [
+      { name: 'AD-IOS Crisp', primary: '#2563EB' },
+      { name: 'Cobalt Pro', primary: '#3B82F6' },
+      { name: 'Nordic Slate', primary: '#475569' },
+      { name: 'Emerald Studio', primary: '#059669' },
+      { name: 'Amber Craft', primary: '#D97706' },
+    ];
+
+    for (const sample of samples) {
+      await templateSection.getByRole('button', { name: /Browse 18 AD-IOS Templates/ }).click();
+      await page.getByRole('dialog', { name: 'AD-IOS Template Gallery' }).getByRole('button', {
+        name: new RegExp(sample.name),
+      }).click();
+
+      const frame = await getPreviewFrame(page);
+      await expect
+        .poll(() =>
+          frame.evaluate((expectedPrimary) => {
+            const resolveColor = (value: string): string => {
+              const probe = document.createElement('div');
+              probe.style.color = value;
+              document.body.appendChild(probe);
+              const color = getComputedStyle(probe).color;
+              probe.remove();
+              return color;
+            };
+            const rootStyle = getComputedStyle(document.documentElement);
+            const sidebar = document.querySelector('#sidebar-v2');
+            return Boolean(
+              sidebar &&
+                getComputedStyle(sidebar).backgroundColor ===
+                  resolveColor(rootStyle.getPropertyValue('--ag-sidebar-bg').trim()) &&
+                resolveColor(rootStyle.getPropertyValue('--ag-primary').trim()) ===
+                  resolveColor(expectedPrimary)
+            );
+          }, sample.primary)
+        )
+        .toBe(true);
+      const styles = await frame.evaluate((expectedPrimary) => {
+        const root = document.documentElement;
+        const resolveColor = (value: string): string => {
+          const probe = document.createElement('div');
+          probe.style.color = value;
+          document.body.appendChild(probe);
+          const color = getComputedStyle(probe).color;
+          probe.remove();
+          return color;
+        };
+        const sidebar = document.querySelector('#sidebar-v2');
+        return {
+          primary: resolveColor(getComputedStyle(root).getPropertyValue('--ag-primary').trim()),
+          expectedPrimary: resolveColor(expectedPrimary),
+          sidebar: sidebar ? getComputedStyle(sidebar).backgroundColor : null,
+          expectedSidebar: resolveColor(getComputedStyle(root).getPropertyValue('--ag-sidebar-bg').trim()),
+        };
+      }, sample.primary);
+
+      expect(styles.primary, sample.name).toBe(styles.expectedPrimary);
+      expect(styles.sidebar, sample.name).toBe(styles.expectedSidebar);
+    }
+
+    expect(pageErrors).toEqual([]);
+  });
+
   test('styles a sanitized live-captured outbound Conversations bubble', async ({ page }) => {
     await page.goto('/');
     const frame = await getPreviewFrame(page);

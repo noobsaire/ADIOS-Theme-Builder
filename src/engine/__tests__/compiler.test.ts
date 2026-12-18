@@ -163,6 +163,51 @@ describe('single-theme compiler', () => {
 });
 
 describe('multi-theme bundle compiler', () => {
+  it('keeps global custom CSS before later themes’ structural rules', () => {
+    const base = createDefaultThemeConfig();
+    base.id = 'global-base';
+    base.customCss = { code: 'body { background-color: hotpink !important; }', scopeToTheme: false };
+
+    const location = createDefaultThemeConfig();
+    location.id = 'global-location';
+
+    const css = compileThemeBundle([base, location]).css;
+    const globalOverrideIndex = css.indexOf('body { background-color: hotpink !important; }');
+    const laterThemeStructuralIndex = css.indexOf('html[data-ag-theme="global-location"] body,');
+
+    expect(globalOverrideIndex).toBeGreaterThan(-1);
+    expect(laterThemeStructuralIndex).toBeGreaterThan(globalOverrideIndex);
+  });
+
+  it('emits shared structural rules once while keeping theme tokens and feature overrides isolated', () => {
+    const base = createDefaultThemeConfig();
+    base.id = 'shared-base';
+    base.name = 'Shared Base';
+    base.fontId = 'inter';
+    base.menuStyle.iconStyle = 'brand';
+    base.customCss.code = '.base-only { color: red; }';
+
+    const location = createDefaultThemeConfig();
+    location.id = 'shared-location';
+    location.name = 'Shared Location';
+    location.fontId = 'sora';
+    location.palette.primary = '#059669';
+    location.menuStyle.iconStyle = 'tiles';
+    location.customCss.code = '.location-only { color: blue; }';
+
+    const bundle = compileThemeBundle([base, location]);
+
+    expect(bundle.css.match(/\) body,/g)).toHaveLength(1);
+    expect(bundle.css).toContain(':is(html[data-ag-theme="shared-base"], html[data-ag-theme="shared-location"])');
+    expect(bundle.css.match(/--ag-primary:/g)).toHaveLength(2);
+    expect(bundle.css).toContain('@import url(');
+    expect(bundle.css).toContain('fonts.googleapis.com/css2?family=Sora');
+    expect(bundle.css).toContain('html[data-ag-theme="shared-base"] #sidebar-v2 nav a i');
+    expect(bundle.css).toContain('html[data-ag-theme="shared-location"] #sidebar-v2 nav a:has(> img)::before');
+    expect(bundle.css).toContain('html[data-ag-theme="shared-base"] {\n  .base-only { color: red; }\n}');
+    expect(bundle.css).toContain('html[data-ag-theme="shared-location"] {\n  .location-only { color: blue; }\n}');
+  });
+
   it('compiles 1 All Sub-Accounts base theme + 2 Single Location themes with deduplicated fonts and isolated namespaces', () => {
     const base = createDefaultThemeConfig();
     base.id = 'agency-default';

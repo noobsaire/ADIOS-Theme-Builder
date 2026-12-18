@@ -8,7 +8,7 @@ Prioritized engineering backlog maintained alongside the repository guidance in 
 | --- | --- | --- | --- |
 | **P1** | #1 Fixture-based production preview | **Done** (production-only CSS + Classic fixture preview + compiled runtime in iframe + Playwright `test:e2e` suite) | `src/components/preview/`, `fixtures/classic/`, `tests/e2e/` |
 | **P2** | #2 Selector cleanup & `diagnose()` health UI | **Panel implemented** (paste/import report workflow); remaining live captures pending | `src/engine/ghlSelectors.ts`, `src/components/preview/` |
-| **P3** | #3 Split shared structural CSS from per-theme tokens | Planned | `src/engine/compileCss.ts` |
+| **P3** | #3 Split shared structural CSS from per-theme tokens | **Done** (shared identical structural sections once with `:is()`; theme tokens/conditional overrides stay scoped) | `src/engine/compileCss.ts` |
 | **P4** | #4 Content-hashed immutable assets & single CSS source | Planned | `src/engine/compileHostedJs.ts`, `server/index.mjs` |
 | **P5** | #5 Narrow `MutationObserver`, PatchManager, Flyouts & lifecycle | **Done** (`PatchManager` restore, `FlyoutManager`, narrowed `#sidebar-v2`/`.hl_header` observer, `destroy()`, source-scoped `register()`) | `src/engine/compileJs.ts`, `src/engine/compileHostedJs.ts` |
 | **P6** | #6 Fix `detectLayout()` Classic-as-modern misclassification | **Done** (`detectLayout()` and `data-ag-layout` deleted; Classic shell only) | `src/engine/compileJs.ts`, `src/components/preview/` |
@@ -31,11 +31,11 @@ Prioritized engineering backlog maintained alongside the repository guidance in 
   - Restructured `src/engine/ghlSelectors.ts` into `shell` (Classic `#sidebar-v2`) and `surfaces` (HighRise/NaiveUI embeds), pruned confirmed dead and New-UI-only selectors, narrowed `dashboardMain` to `.pmd-app__side-dock-main-surface` + `#location-dashboard`, cleaned dead `svg`/`.sidebar-image-icon` nav icon rules, added `<i>` tile handling, and updated `diagnose()` to wait/retry up to 10 s for `#sidebar-v2` links.
 - **Done**: Added a builder Selector Health panel that accepts the JSON array returned by `JSON.stringify(await window.__ADIOS_THEME_CONTROLLER__.diagnose())`, validates its shape, and displays match counts and matched selectors. The cross-origin handoff is user copy/paste from GHL DevTools.
 - **Done**: Verified `.chat-bubble-outbound` against an active thread, added a sanitized message fragment to the Conversations preview, and covered its production styling in Playwright.
-- **Next**: Capture the unauthenticated `/login` screen. `.crm-opportunities-card` is now verified from a populated board; its sanitized fixture and computed-style coverage are in place. The selector health workflow can use the captured opportunity cards as a live comparison.
+- **Audit closeout pending**: Capture the unauthenticated `/login` screen when an unauthenticated session is available. The currently available GHL tab is authenticated; direct `/login` navigation in that session previously produced an empty app view. This access setup did not block P3. `.crm-opportunities-card` is verified from a populated board and covered by its sanitized fixture and computed-style test.
 
 ### P3 — Shared Structural CSS + Per-Theme Token Blocks (Issue #3)
-- Refactor `compileBundleCss()` in `src/engine/compileCss.ts` so structural rules are emitted once under `html[data-ag-theme]` (using `--ag-*` custom properties and `:is()`), and each theme emits only its scoped token block + feature-flag overrides.
-- Target: drastically reduce the 5-theme bundle from the `~245 KB` baseline and cut redundant `!important` / `:has()` selectors.
+- **Done**: `compileBundleCss()` now groups identical generated structural sections under a combined `:is(html[data-ag-theme="…"], …)` root while leaving token blocks, custom CSS, and theme-dependent feature sections scoped to their themes. Bundles containing intentionally global custom CSS retain the original theme-by-theme order so cascade behavior stays unchanged.
+- **Measured result**: the reproducible five-template compact CSS bundle fell from `85,204 B` to `60,762 B` (**−24,442 B / −28.7%**). Combined CSS + JS fell from `139,520 B` to `115,078 B` (**−24,442 B / −17.5%**). See the measurement method and full counts below.
 
 ### P4 — Content-Hashed Caching & Single CSS Source of Truth (Issue #4)
 - Stop shipping CSS twice (inside `<slug>.js` and `<slug>.css`) and remove unversioned `localStorage` CSS caching.
@@ -58,11 +58,16 @@ Every change touching `src/engine/` or `src/components/preview/` must satisfy th
 - No GHL selectors added outside `src/engine/ghlSelectors.ts`.
 - Report compact production payload delta against the `a71cb7d` baseline:
 
-| Metric | Baseline (`a71cb7d`) | Current (Runtime Lifecycle + E2E) | Goal |
+| Metric | Baseline (`a71cb7d`) | Pre-P3 baseline (2026-12-18) | Current post-P3 | Delta |
 | --- | --- | --- | --- |
-| Single-theme CSS (compact) | `~43 KB` | `23.0 KB` (`23,028 B`) | Reduce |
-| CSS rules (`{` blocks) | `79` | `77` | Reduce |
-| `!important` declarations | `137` | `139` | Reduce |
-| `:has()` selectors | `26` | `27` | Reduce / guard |
-| Hosted JS | `~35 KB` | `69.9 KB` (`69,879 B`, includes inline CSS + PatchManager/FlyoutManager/lifecycle) | Reduce (Issue #4) |
-| 5-theme bundle | `~245 KB` | `162.9 KB` total (`109.4 KB` CSS + `53.5 KB` JS) | Reduce (Issue #3) |
+| Single-theme CSS (compact) | `~43 KB` | `14,585 B` (AD-IOS Crisp) | `14,585 B` | `0 B` |
+| Single-theme CSS rules (`{` blocks) | `79` | `45` | `45` | `0` |
+| Single-theme `!important` declarations | `137` | `67` | `67` | `0` |
+| Single-theme `:has()` selectors | `26` | `1` | `1` | `0` |
+| Hosted JS | `~35 KB` | Not remeasured (P3 changes CSS only) | Not remeasured | — |
+| 5-theme bundle CSS (compact) | — | `85,204 B` | `60,762 B` | `−24,442 B` (`−28.7%`) |
+| 5-theme bundle JS (compact) | — | `54,316 B` | `54,316 B` | `0 B` |
+| 5-theme bundle total (CSS + JS) | `~245 KB` | `139,520 B` | `115,078 B` | `−24,442 B` (`−17.5%`) |
+| 5-theme bundle CSS rules (`{` blocks) | — | `269` | `138` | `−131` (`−48.7%`) |
+
+**Measurement method (2026-12-18):** `compileTheme()` / `compileThemeBundle()` with `compact: true`; UTF-8 byte counts from compiler stats. The single-theme sample is AD-IOS Crisp. The bundle uses the first five shipped templates (`TEMPLATES.slice(0, 5)`), with Crisp as the All Sub-Accounts base and the remaining four assigned distinct Single Location IDs. Rule counts are `{` characters in emitted compact CSS; `!important` and `:has()` counts are literal regex matches. These are source payload sizes, not gzip transfer sizes. The single-theme output is unchanged by P3.

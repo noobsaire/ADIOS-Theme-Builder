@@ -30,10 +30,10 @@ function buildGradientSpacePreamble(): string {
 }`;
 }
 
-function buildSingleThemeCssBlock(
+function buildSingleThemeCssSections(
   config: ThemeConfig,
   tokens: ThemeTokens
-): string {
+): string[] {
   const themeKey = slugifyThemeId(config.id || config.name, 'adios-theme');
   const root = `html[data-ag-theme="${themeKey}"]`;
   const font = getFont(config.fontId);
@@ -647,7 +647,7 @@ ${root}[data-ag-topbar="true"] .hl_header {
     }
   }
 
-  return sections.filter(Boolean).join('\n\n');
+  return sections.filter(Boolean);
 }
 
 export function compileThemeCss(
@@ -667,7 +667,7 @@ export function compileThemeCss(
  * ========================================================================== */`;
 
   const fontImport = `@import url('${font.googleUrl}');`;
-  const body = buildSingleThemeCssBlock(config, tokens);
+  const body = buildSingleThemeCssSections(config, tokens).join('\n\n');
 
   const combined = [header, fontImport, buildGradientSpacePreamble(), body]
     .filter(Boolean)
@@ -691,9 +691,69 @@ export function compileBundleCss(
   );
   const fontImports = uniqueFontUrls.map((url) => `@import url('${url}');`).join('\n');
 
-  const blocks = uniqueThemes.map((theme) => {
+  const themeSections = uniqueThemes.map((theme) => {
     const tokens = computeThemeTokens(theme);
-    return buildSingleThemeCssBlock(theme, tokens);
+    return buildSingleThemeCssSections(theme, tokens);
+  });
+
+  // An explicitly global custom rule participates in the original per-theme
+  // cascade order. Keep the old output order for that uncommon opt-out so
+  // moving shared rules cannot change which theme's custom CSS wins.
+  const hasGlobalCustomCss = uniqueThemes.some(
+    (theme) => theme.customCss.code.trim() && !theme.customCss.scopeToTheme
+  );
+  const groupedSections = new Map<string, { section: string; roots: string[] }>();
+  const roots = uniqueThemes.map(
+    (theme) => `html[data-ag-theme="${slugifyThemeId(theme.id || theme.name, 'adios-theme')}"]`
+  );
+
+  if (!hasGlobalCustomCss) {
+    themeSections.forEach((sections, themeIndex) => {
+      sections.forEach((section, sectionIndex) => {
+        // Keep the first (token) block and last (custom CSS) block scoped to
+        // each theme. Group only generated structural/feature CSS.
+        const isCustomCss =
+          sectionIndex === sections.length - 1 && Boolean(uniqueThemes[themeIndex].customCss.code.trim());
+        if (sectionIndex === 0 || isCustomCss) {
+          return;
+        }
+        const normalized = roots.reduce(
+          (value, root) => value.replaceAll(root, 'html[data-ag-theme="__AG_THEME__"]'),
+          section
+        );
+        const groupKey = `${sectionIndex}:${normalized}`;
+        const group = groupedSections.get(groupKey) ?? { section: normalized, roots: [] };
+        if (!group.roots.includes(roots[themeIndex])) group.roots.push(roots[themeIndex]);
+        groupedSections.set(groupKey, group);
+      });
+    });
+  }
+
+  const emittedGroups = new Set<string>();
+  const blocks: string[] = [];
+  themeSections.forEach((sections, themeIndex) => {
+    sections.forEach((section, sectionIndex) => {
+      const isCustomCss =
+        sectionIndex === sections.length - 1 && Boolean(uniqueThemes[themeIndex].customCss.code.trim());
+      if (hasGlobalCustomCss || sectionIndex === 0 || isCustomCss) {
+        blocks.push(section);
+        return;
+      }
+      const normalized = roots.reduce(
+        (value, root) => value.replaceAll(root, 'html[data-ag-theme="__AG_THEME__"]'),
+        section
+      );
+      const groupKey = `${sectionIndex}:${normalized}`;
+      const group = groupedSections.get(groupKey);
+      if (!group || group.roots.length < 2) {
+        blocks.push(section);
+        return;
+      }
+      if (emittedGroups.has(groupKey)) return;
+      emittedGroups.add(groupKey);
+      const combinedRoot = `:is(${group.roots.join(', ')})`;
+      blocks.push(group.section.replaceAll('html[data-ag-theme="__AG_THEME__"]', combinedRoot));
+    });
   });
 
   const combined = [header, fontImports, buildGradientSpacePreamble(), ...blocks]

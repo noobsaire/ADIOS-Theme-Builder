@@ -27,12 +27,12 @@ Quick reference for current architecture, live GoHighLevel (GHL) ground-truth fi
   - Replaced `attachFlyouts()` with lifecycle-managed `FlyoutManager` (matches `GHL_MENU_ID_MAP` IDs before `href`, `160ms` hover-bridge delay, `Escape`/click-outside dismissal, full listener/popup teardown on disable, sidebar + topbar viewport clamping).
   - Narrowed `MutationObserver` to `#sidebar-v2` + `.hl_header` with a self-disconnecting `#app` mount fallback and `isPatching` self-mutation guard, split `applyAttributes()` vs debounced/idle `patchDom()`, added `destroy()` teardown, and implemented source-scoped / `{ replace: true }` `register()` semantics (with `compileHostedScript()` passing `sourceId: slug`).
   - **Remaining preview vs production gap**: Preview now executes production CSS + compiled runtime JS on all 5 Classic fixtures and includes sanitized live outbound-message and opportunity-card fragments; uncaptured `/login` and `/agency` routes remain outside fixture coverage.
+- **P3 (Issue #3 — Complete)**: `compileBundleCss()` groups identical generated structural sections under combined `:is()` theme roots while keeping tokens, theme-dependent overrides, and custom CSS scoped. Intentionally global custom CSS retains the original theme-by-theme cascade order. On the first five shipped templates, compact bundle CSS fell from `85,204 B` to `60,762 B` (`−28.7%`); total CSS + JS fell from `139,520 B` to `115,078 B` (`−17.5%`). Single-theme CSS remains `14,585 B`.
 
 ## Top Priorities (See [`docs/ROADMAP.md`](ROADMAP.md))
 
-1. **Remaining selector captures** (Issue #2) — capture an unauthenticated `/login` screen. Outbound Conversations bubbles and Opportunities deal cards are verified with sanitized fixture and computed-style coverage. The builder health panel imports pasted JSON from `diagnose()`.
-2. **Deduplicate multi-theme CSS** (Issue #3) — split shared structural CSS from per-theme `--ag-*` token blocks.
-3. **Fix hosted caching & CSS duplication** (Issue #4) — replace per-minute `?v=` cache-busting with content-hashed immutable assets and a single CSS source of truth.
+1. **Fix hosted caching & CSS duplication (Issue #4)** — replace per-minute `?v=` cache-busting with content-hashed immutable assets and a single CSS source of truth. P3 now provides smaller CSS output for hosted asset versioning and caching.
+2. **P2 audit closeout** — capture an unauthenticated `/login` screen when that session is readily available. Current browser access is authenticated; this did not block P3.
 
 ## Reference Map
 

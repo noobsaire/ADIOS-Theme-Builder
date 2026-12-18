@@ -39,7 +39,8 @@ Builder SPA (src/components/, src/state/themeStore.ts)
 - Emits CSS scoped exclusively under `html[data-ag-theme="<themeKey>"]` so multiple themes can coexist in GHL's single global Custom CSS box without leaking across sub-accounts.
 - Compiles production GHL CSS unconditionally (supports `compact?: boolean`; legacy `preview` mode was retired in Task B).
 - Sets `--ag-*` custom properties per theme (`--ag-primary`, `--ag-sidebar-bg`, `--ag-canvas-bg`, `--ag-surface-bg`, `--ag-radius-*`, `--ag-stage-1..5`, etc.).
-- **Known limitation (Issue #3)**: `compileBundleCss()` currently re-emits the full structural CSS per theme (`~43 KB` single theme → `~245 KB` for a 5-theme bundle) instead of emitting shared structural rules once with per-theme token blocks.
+- `compileThemeCss()` preserves the single-theme output. `compileBundleCss()` groups identical generated structural sections under a combined `:is(html[data-ag-theme="…"], …)` selector, while keeping token blocks, theme-dependent sections, and custom CSS scoped to each theme. If any theme opts into unscoped custom CSS, bundle compilation retains the original theme-by-theme order to preserve the CSS cascade.
+- **P3 payload result**: with the first five shipped templates, compact CSS is `60,762 B` versus the pre-P3 `85,204 B` (`−28.7%`); CSS + JS is `115,078 B` versus `139,520 B` (`−17.5%`). The [roadmap](ROADMAP.md) records the reproducible sample and detailed counts.
 
 ### Runtime Controller (`compileJs.ts`)
 
