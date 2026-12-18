@@ -458,7 +458,7 @@ export function buildLoaderSnippet(options: LoaderSnippetOptions): string {
   if (!head) return;
 
   try {
-    var host = (window.location.hostname || '').toLowerCase();
+    var host = (window.location.hostname || '').replace(/\\.+$/, '').toLowerCase();
     if (host !== 'app.gohighlevel.com' && !/(?:^|\\.)gohighlevel\\.com$/.test(host)) {
       var path = window.location.pathname || '/';
       var m = path.match(/\\/(?:v2\\/)?location\\/([^/?#]+)/i);

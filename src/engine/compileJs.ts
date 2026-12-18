@@ -346,7 +346,7 @@ export function compileBundleJsFromPayloads(
     }
 
     function pickActiveTheme(themes, ctx) {
-      var host = (window.location.hostname || '').toLowerCase();
+      var host = (window.location.hostname || '').replace(/\\.+$/, '').toLowerCase();
       if (host === 'app.gohighlevel.com' || /(?:^|\\.)gohighlevel\\.com$/.test(host)) {
         return null;
       }
@@ -356,6 +356,7 @@ export function compileBundleJsFromPayloads(
             .replace(/^https?:\\/\\//i, '')
             .split('/')[0]
             .split(':')[0]
+            .replace(/\\.+$/, '')
             .toLowerCase();
           if (allowed && host !== allowed) return false;
         } else if (t.targeting.restrictToDomain && t.brand.domain) {
@@ -363,6 +364,7 @@ export function compileBundleJsFromPayloads(
             .replace(/^https?:\\/\\//i, '')
             .split('/')[0]
             .split(':')[0]
+            .replace(/\\.+$/, '')
             .toLowerCase();
           if (expected && host !== expected) return false;
         }

@@ -149,10 +149,16 @@ export function createAppServer(config = {}) {
     typeof config.databaseUrl === 'string'
       ? config.databaseUrl.trim()
       : (process.env.DATABASE_URL || '').trim();
-  const AGENCY_SCRIPT_SLUG =
-    String(config.agencyScriptSlug || process.env.AGENCY_SCRIPT_SLUG || 'ad-ios')
-      .trim()
-      .toLowerCase() || 'ad-ios';
+  const rawAgencyScriptSlug =
+    typeof config.agencyScriptSlug === 'string'
+      ? config.agencyScriptSlug
+      : process.env.AGENCY_SCRIPT_SLUG || '';
+  const AGENCY_SCRIPT_SLUG = rawAgencyScriptSlug.trim().toLowerCase() || 'ad-ios';
+  if (!SLUG_RE.test(AGENCY_SCRIPT_SLUG)) {
+    throw new Error(
+      `Invalid AGENCY_SCRIPT_SLUG "${AGENCY_SCRIPT_SLUG}": use lowercase letters, numbers, and hyphens (1-64 chars, starting with a letter or digit).`
+    );
+  }
   const GHL_TOKEN =
     typeof config.ghlToken === 'string'
       ? config.ghlToken.trim()
@@ -902,6 +908,7 @@ export function createAppServer(config = {}) {
     init,
     close,
     ensureScriptsDir,
+    redactSecrets,
     store,
     DIST_DIR,
     SCRIPTS_DIR,
@@ -918,7 +925,10 @@ if (isDirectRun) {
   app
     .init()
     .catch((err) => {
-      console.warn('[adios-server] Startup init deferred:', err.message);
+      console.warn(
+        '[adios-server] Startup init deferred:',
+        app.redactSecrets(err?.message || String(err))
+      );
     })
     .finally(() => {
       app.server.listen(app.port, '0.0.0.0', () => {

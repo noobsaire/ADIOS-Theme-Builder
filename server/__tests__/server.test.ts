@@ -10,7 +10,7 @@ import {
   createDefaultThemeConfig,
 } from '../../src/engine';
 // @ts-expect-error ESM JS module without .d.ts
-import { loadDefaultCompiler } from '../agencyCompiler.mjs';
+import { loadDefaultCompiler, publishAgencyBundle } from '../agencyCompiler.mjs';
 // @ts-expect-error ESM JS module without .d.ts
 import { createAppServer } from '../index.mjs';
 // @ts-expect-error ESM JS module without .d.ts
@@ -719,6 +719,148 @@ describe('Single-script agency API & Postgres/memory server compilation', () => 
     } finally {
       await appNoGhl.close();
       await fs.rm(isolatedDir, { recursive: true, force: true });
+    }
+  });
+
+  it('serializes overlapping publishAgencyBundle() calls across read -> compile -> write -> recordDeployment', async () => {
+    const lockDir = await fs.mkdtemp(path.join(os.tmpdir(), 'adios-publish-lock-'));
+    try {
+      const memStore = createMemoryStore({ slug: 'ad-ios', ghlCompanyId: 'COMP_1' });
+      await memStore.init();
+
+      const cfgA = createDefaultThemeConfig();
+      cfgA.palette.primary = '#2563EB';
+      const themeA = await memStore.createTheme({ name: 'Theme Alpha', config: cfgA });
+
+      const cfgB = createDefaultThemeConfig();
+      cfgB.palette.primary = '#DC2626';
+      const themeB = await memStore.createTheme({ name: 'Theme Beta', config: cfgB });
+
+      await memStore.applyAssignments({ themeId: themeA.id, assignLocationIds: ['LOC_1'] });
+
+      let listThemesCalls = 0;
+      const origListThemes = memStore.listThemes.bind(memStore);
+      memStore.listThemes = async () => {
+        listThemesCalls += 1;
+        return origListThemes();
+      };
+
+      let recordCalls = 0;
+      let notifyFirstRecord!: () => void;
+      const firstRecordEntered = new Promise<void>((resolve) => {
+        notifyFirstRecord = resolve;
+      });
+      let releaseFirstRecord!: () => void;
+      const firstRecordGate = new Promise<void>((resolve) => {
+        releaseFirstRecord = resolve;
+      });
+      const origRecordDeployment = memStore.recordDeployment.bind(memStore);
+      memStore.recordDeployment = async (args) => {
+        recordCalls += 1;
+        if (recordCalls === 1) {
+          notifyFirstRecord();
+          await firstRecordGate;
+        }
+        return origRecordDeployment(args);
+      };
+
+      // Start Call 1 (Theme A); pauses inside recordDeployment()
+      const p1 = publishAgencyBundle({
+        store: memStore,
+        scriptsDir: lockDir,
+        publicBaseUrl: 'https://themes.ad-ios.com',
+        compiler: engine,
+        compact: true,
+      });
+
+      await firstRecordEntered;
+
+      // Mutate DB to Theme B and fire overlapping Call 2 while Call 1 is still inside recordDeployment()
+      await memStore.applyAssignments({ themeId: themeB.id, assignLocationIds: ['LOC_1'] });
+      const p2 = publishAgencyBundle({
+        store: memStore,
+        scriptsDir: lockDir,
+        publicBaseUrl: 'https://themes.ad-ios.com',
+        compiler: engine,
+        compact: true,
+      });
+
+      // Give event loop a chance; Call 2 must still be blocked before its DB reads
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      expect(listThemesCalls).toBe(1);
+      expect(recordCalls).toBe(1);
+
+      releaseFirstRecord();
+      const [res1, res2] = await Promise.all([p1, p2]);
+
+      expect(listThemesCalls).toBe(2);
+      expect(recordCalls).toBe(2);
+      expect(res1.result.runtimeHash).not.toBe(res2.result.runtimeHash);
+
+      const finalAgency = await memStore.getAgency();
+      expect(finalAgency.lastRuntimeHash).toBe(res2.result.runtimeHash);
+
+      const metaOnDisk = JSON.parse(await fs.readFile(path.join(lockDir, 'ad-ios.meta.json'), 'utf8'));
+      expect(metaOnDisk.runtimeHash).toBe(res2.result.runtimeHash);
+      expect(metaOnDisk.themes.map((t: { key: string }) => t.key)).toEqual([themeB.id]);
+
+      const entryJs = await fs.readFile(path.join(lockDir, 'ad-ios.js'), 'utf8');
+      expect(entryJs).toContain(res2.result.runtimeFilename);
+      const runtimeJs = await fs.readFile(path.join(lockDir, res2.result.runtimeFilename), 'utf8');
+      expect(runtimeJs).toContain(themeB.id);
+      expect(runtimeJs).not.toContain(themeA.id);
+    } finally {
+      await fs.rm(lockDir, { recursive: true, force: true });
+    }
+  });
+
+  it('validates AGENCY_SCRIPT_SLUG and redacts secrets via app.redactSecrets', async () => {
+    const slugDir = await fs.mkdtemp(path.join(os.tmpdir(), 'adios-slug-validation-'));
+    try {
+      expect(() =>
+        createAppServer({
+          scriptsDir: slugDir,
+          distDir: slugDir,
+          agencyScriptSlug: '../bad slug!',
+        })
+      ).toThrow(/Invalid AGENCY_SCRIPT_SLUG/);
+
+      const fallbackApp = createAppServer({
+        scriptsDir: slugDir,
+        distDir: slugDir,
+        agencyScriptSlug: '   ',
+      });
+      await fallbackApp.init();
+      expect((await fallbackApp.store.getAgency()).slug).toBe('ad-ios');
+      await fallbackApp.close();
+
+      const customApp = createAppServer({
+        scriptsDir: slugDir,
+        distDir: slugDir,
+        agencyScriptSlug: 'My-Agency',
+        ghlToken: 'pit-secret-999',
+      });
+      await customApp.init();
+      expect((await customApp.store.getAgency()).slug).toBe('my-agency');
+      await customApp.close();
+
+      const secretApp = createAppServer({
+        scriptsDir: slugDir,
+        distDir: slugDir,
+        store: createMemoryStore({ slug: 'ad-ios' }),
+        databaseUrl: 'postgres://user:TopSecretPass42@db.internal:5432/adios',
+        ghlToken: 'pit-secret-999',
+      });
+      await secretApp.init();
+      const redacted = secretApp.redactSecrets(
+        'connect postgres://user:TopSecretPass42@db.internal:5432/adios failed with TopSecretPass42 and pit-secret-999'
+      );
+      expect(redacted).not.toContain('TopSecretPass42');
+      expect(redacted).not.toContain('pit-secret-999');
+      expect(redacted).toContain('[REDACTED]');
+      await secretApp.close();
+    } finally {
+      await fs.rm(slugDir, { recursive: true, force: true });
     }
   });
 });

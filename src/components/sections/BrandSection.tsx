@@ -1,13 +1,16 @@
 import { useState } from 'react';
 import { AlertCircle, CheckCircle2, Globe } from 'lucide-react';
 import { AGENCY_BRAND } from '../../config/agencyBrand';
+import { normalizeAgencyDomain } from '../../engine';
 import { useThemeStore } from '../../state/themeStore';
 
 export function BrandSection() {
   const brand = useThemeStore((s) => s.config.brand);
+  const agencyDomainRaw = useThemeStore((s) => s.agencyConfig.brand.domain);
   const updateConfig = useThemeStore((s) => s.updateConfig);
   const setWorkspaceMode = useThemeStore((s) => s.setWorkspaceMode);
   const [logoStatus, setLogoStatus] = useState<'idle' | 'ok' | 'error'>('idle');
+  const agencyDomain = normalizeAgencyDomain(agencyDomainRaw, AGENCY_BRAND.defaultDomain);
 
   return (
     <div className="space-y-3">
@@ -71,7 +74,7 @@ export function BrandSection() {
         <Globe className="h-3.5 w-3.5 text-blue-600 shrink-0 mt-0.5" aria-hidden="true" />
         <div>
           Global white-label domain (
-          <code className="font-mono text-slate-700">{AGENCY_BRAND.defaultDomain}</code>) is owned
+          <code className="font-mono text-slate-700">{agencyDomain}</code>) is owned
           once in{' '}
           <button
             type="button"

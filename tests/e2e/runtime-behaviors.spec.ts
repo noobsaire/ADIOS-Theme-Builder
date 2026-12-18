@@ -333,7 +333,9 @@ test.describe('Builder workspace separation & Deploy / Export modal UI smoke', (
     await expect(deployDialog).toContainText('/scripts/ad-ios.js');
 
     // Only the location search input exists (no editable script slug/filename input)
-    const deployInputs = deployDialog.locator('input');
+    const deployInputs = deployDialog.locator(
+      'input[type="search"], input[type="text"], input:not([type])'
+    );
     await expect(deployInputs).toHaveCount(1);
     await expect(deployInputs.first()).toHaveAttribute('aria-label', 'Search locations');
 

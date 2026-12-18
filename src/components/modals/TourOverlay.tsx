@@ -10,7 +10,7 @@ interface TourOverlayProps {
 const STEPS = [
   {
     title: '1. Start from 18 Original AD-IOS Templates',
-    body: 'Open the Template Gallery to jump between Clean Classic, Top-Bar Executive, and Signature Gradient & Dark themes. Your Brand Name, Logo, and Location targeting always stay preserved.',
+    body: 'Build reusable Sub-Account Themes from the Template Gallery across Clean Classic, Top-Bar Executive, and Signature Gradient & Dark presets. Your Brand Name and Logo always stay preserved.',
   },
   {
     title: '2. Perceptual Color & Gradient Studio',
@@ -21,16 +21,16 @@ const STEPS = [
     body: 'Switch between Left Sidebar and Top Navigation Bar, enable Hover Flyout sub-menus, or rename, reorder, hide, and badge any of the 15 GHL navigation items.',
   },
   {
-    title: '4. Zero-Flicker Multi-Screen Live Preview',
-    body: 'Click directly inside the simulated GHL dashboard to explore Opportunities, Conversations, Calendars, Contacts, Agency View, and Login across both Classic and New Design Experience layouts.',
+    title: '4. Live Preview & Agency & Login Studio',
+    body: 'Preview Dashboard, Conversations, Contacts, Opportunities, and Calendars in Sub-Account Themes, or switch to Agency & Login Studio to style your white-label portal (app.ad-ios.com) while app.gohighlevel.com stays native via the safety escape hatch.',
   },
   {
     title: '5. Live Privacy Eye & Section Inspector',
-    body: 'Click the Eye icon inside the preview header to blur client PII live, or toggle the Inspector button in the toolbar to hover any GHL region and see its exact Classic + New UI selector chain.',
+    body: 'Click the Eye icon inside the preview header to blur client PII live, or toggle the Inspector button in the toolbar to hover any GHL region and see its exact shell and surface selector chain.',
   },
   {
-    title: '6. Multi-Theme Coexistence & Export Code',
-    body: 'Save your Agency base theme plus per-client Location ID overrides in the Themes Library, then export clean paste-ready Custom CSS + Custom JS (or a combined Multi-Theme Bundle) with ?adios_debug=1 diagnostics.',
+    title: '6. 1 Permanent Agency Script & Generate JS',
+    body: 'Save Sub-Account Themes in the Themes Library, click Generate JS to assign them to GHL locations (or reset to native GHL), and deploy through 1 Permanent Agency Script (/scripts/ad-ios.js) with ?adios_debug=1 diagnostics.',
   },
 ];
 

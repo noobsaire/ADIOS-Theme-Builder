@@ -1821,11 +1821,14 @@ describe('compileAgencyBundle, explicit-location targeting, hostname gate, and 0
     expect(html.getAttribute('data-ag-theme')).toBe('agency-global');
     expect(html.getAttribute('data-ag-scope')).toBe('login');
 
-    // Hard GoHighLevel hostname safety gate (escape hatch)
+    // Hard GoHighLevel hostname safety gate (escape hatch, including trailing-dot FQDNs)
     for (const blocked of [
       { hostname: 'app.gohighlevel.com', pathname: '/v2/location/LOC_1/dashboard' },
+      { hostname: 'app.gohighlevel.com.', pathname: '/v2/location/LOC_1/dashboard' },
       { hostname: 'app.gohighlevel.com', pathname: '/login' },
+      { hostname: 'app.gohighlevel.com.', pathname: '/login' },
       { hostname: 'sub.gohighlevel.com', pathname: '/v2/location/LOC_1/dashboard' },
+      { hostname: 'sub.gohighlevel.com.', pathname: '/v2/location/LOC_1/dashboard' },
       { hostname: 'other-domain.example.com', pathname: '/v2/location/LOC_1/dashboard' },
     ]) {
       (mockWindow.location as { hostname: string; pathname: string }).hostname = blocked.hostname;
@@ -1833,6 +1836,52 @@ describe('compileAgencyBundle, explicit-location targeting, hostname gate, and 0
       ctrl.evaluate();
       expect(html.getAttribute('data-ag-theme'), `${blocked.hostname}${blocked.pathname}`).toBeNull();
     }
+
+    // Trailing-dot FQDN on allowedHost still activates the white-label theme
+    (mockWindow.location as { hostname: string; pathname: string }).hostname = 'app.ad-ios.com.';
+    (mockWindow.location as { hostname: string; pathname: string }).pathname = '/v2/location/LOC_1/dashboard';
+    ctrl.evaluate();
+    expect(html.getAttribute('data-ag-theme')).toBe('thm-alpha');
+
+    // Hosted loader snippet also strips trailing dots before checking *.gohighlevel.com
+    const ghlJsSnippet = buildLoaderSnippet({
+      origin: 'https://themes.ad-ios.com',
+      slug: 'ad-ios',
+      style: 'ghl-js',
+    });
+    const runSnippetWithHost = (hostname: string) => {
+      const sHtml = createMockEl('html');
+      const sHead = createMockEl('head');
+      sHtml.appendChild(sHead);
+      const sDoc = {
+        documentElement: sHtml,
+        head: sHead,
+        getElementById: (id: string) => (sHtml.id === id ? sHtml : sHtml.querySelector('#' + id)),
+        createElement: (tag: string) => createMockEl(tag),
+        querySelector: (sel: string) => sHtml.querySelector(sel),
+      };
+      const sWin: Record<string, unknown> = {
+        location: { hostname, pathname: '/v2/location/LOC_1/dashboard' },
+      };
+      const sStorage = createMemoryStorage({
+        'adios_active_theme_loc:LOC_1': 'thm-alpha',
+        'adios_theme_cache_ad-ios_thm-alpha': JSON.stringify({ hash: 'h1', css: 'body{}', fontUrls: [] }),
+      });
+      new Function('window', 'document', 'localStorage', ghlJsSnippet)(sWin, sDoc, sStorage);
+      return {
+        themeAttr: sHtml.getAttribute('data-ag-theme'),
+        styleInjected: Boolean(sDoc.getElementById('adios-hosted-css-ad-ios')),
+      };
+    };
+
+    expect(runSnippetWithHost('app.gohighlevel.com.')).toEqual({
+      themeAttr: null,
+      styleInjected: false,
+    });
+    expect(runSnippetWithHost('app.ad-ios.com.')).toEqual({
+      themeAttr: 'thm-alpha',
+      styleInjected: true,
+    });
   });
 
   it('supports 0-theme reset in compileAgencyBundle and compileHostedScript and resets already-themed DOM + localStorage', () => {

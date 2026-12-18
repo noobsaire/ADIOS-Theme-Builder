@@ -154,11 +154,7 @@ function normalizeThemeAssetSummary(item) {
   };
 }
 
-/**
- * Atomically write a hosted release (hashed runtime + per-theme CSS + stable entry + optional sidecar CSS)
- * while retaining 1 prior release's hashed files and pruning older orphans for `slug`.
- */
-export async function writeHostedRelease({
+async function writeHostedReleaseUnlocked({
   scriptsDir,
   publicBaseUrl,
   slug,
@@ -173,135 +169,143 @@ export async function writeHostedRelease({
   updatedAt = new Date().toISOString(),
 }) {
   const baseUrl = normalizeBaseUrl(publicBaseUrl);
-  return withPublishLock(`${path.resolve(scriptsDir)}::${slug}`, async () => {
-    await fs.mkdir(scriptsDir, { recursive: true });
+  await fs.mkdir(scriptsDir, { recursive: true });
 
-    const filename = `${slug}.js`;
-    const metaFilename = `${slug}.meta.json`;
-    const metaPath = path.join(scriptsDir, metaFilename);
+  const filename = `${slug}.js`;
+  const metaFilename = `${slug}.meta.json`;
+  const metaPath = path.join(scriptsDir, metaFilename);
 
-    let prevMeta = null;
-    let priorCurrentFiles = [];
-    try {
-      prevMeta = JSON.parse(await fs.readFile(metaPath, 'utf8'));
-      if (Array.isArray(prevMeta.currentFiles)) {
-        priorCurrentFiles = prevMeta.currentFiles.filter((f) => typeof f === 'string');
-      } else {
-        if (typeof prevMeta.runtimeFilename === 'string' && prevMeta.runtimeFilename) {
-          priorCurrentFiles.push(prevMeta.runtimeFilename);
-        }
-        if (Array.isArray(prevMeta.themes)) {
-          for (const t of prevMeta.themes) {
-            if (t && typeof t.cssFilename === 'string') priorCurrentFiles.push(t.cssFilename);
-          }
-        }
-      }
-    } catch {
-      // First publish or unreadable prior metadata
-    }
-
-    // 1. Write all immutable hashed assets atomically first
-    await writeAtomic(scriptsDir, runtimeFilename, runtimeBuf);
-    for (const t of validatedThemes) {
-      await writeAtomic(scriptsDir, t.cssFilename, t.cssBuf);
-    }
-
-    // 2. Atomically update stable entry pointer (and sidecar CSS, or unlink stale CSS on 0-theme reset)
-    await writeAtomic(scriptsDir, filename, loaderBuf);
-
-    let cssFilename = '';
-    let cssUrl = '';
-    let cssBytes = 0;
-    const stableCssPath = path.join(scriptsDir, `${slug}.css`);
-    if (sidecarBuf && sidecarBuf.length > 0) {
-      cssFilename = `${slug}.css`;
-      cssUrl = `${baseUrl}/scripts/${cssFilename}`;
-      cssBytes = sidecarBuf.length;
-      await writeAtomic(scriptsDir, cssFilename, sidecarBuf);
+  let prevMeta = null;
+  let priorCurrentFiles = [];
+  try {
+    prevMeta = JSON.parse(await fs.readFile(metaPath, 'utf8'));
+    if (Array.isArray(prevMeta.currentFiles)) {
+      priorCurrentFiles = prevMeta.currentFiles.filter((f) => typeof f === 'string');
     } else {
-      await fs.unlink(stableCssPath).catch(() => {});
-    }
-
-    // 3. Retain previous release's hashed files; prune older orphans for this slug
-    const currentFiles = [runtimeFilename, ...validatedThemes.map((t) => t.cssFilename)];
-    const currentSet = new Set(currentFiles);
-    const previousFiles = priorCurrentFiles.filter((f) => !currentSet.has(f));
-    const keepSet = new Set([...currentFiles, ...previousFiles]);
-
-    const allEntries = await fs.readdir(scriptsDir);
-    for (const entry of allEntries) {
-      if (belongsToSlugHashed(entry, slug) && !keepSet.has(entry)) {
-        await fs.unlink(path.join(scriptsDir, entry)).catch(() => {});
+      if (typeof prevMeta.runtimeFilename === 'string' && prevMeta.runtimeFilename) {
+        priorCurrentFiles.push(prevMeta.runtimeFilename);
+      }
+      if (Array.isArray(prevMeta.themes)) {
+        for (const t of prevMeta.themes) {
+          if (t && typeof t.cssFilename === 'string') priorCurrentFiles.push(t.cssFilename);
+        }
       }
     }
+  } catch {
+    // First publish or unreadable prior metadata
+  }
 
-    const previousRuntimeFilename =
-      prevMeta && typeof prevMeta.runtimeFilename === 'string' && prevMeta.runtimeFilename !== runtimeFilename
-        ? prevMeta.runtimeFilename
-        : prevMeta && typeof prevMeta.previousRuntimeFilename === 'string'
-          ? prevMeta.previousRuntimeFilename
-          : null;
+  // 1. Write all immutable hashed assets atomically first
+  await writeAtomic(scriptsDir, runtimeFilename, runtimeBuf);
+  for (const t of validatedThemes) {
+    await writeAtomic(scriptsDir, t.cssFilename, t.cssBuf);
+  }
 
-    const previousThemeAssets =
-      prevMeta && Array.isArray(prevMeta.themes)
-        ? prevMeta.themes.filter((t) => t && typeof t.cssFilename === 'string' && !currentSet.has(t.cssFilename))
-        : [];
+  // 2. Atomically update stable entry pointer (and sidecar CSS, or unlink stale CSS on 0-theme reset)
+  await writeAtomic(scriptsDir, filename, loaderBuf);
 
-    const themesMeta = validatedThemes.map((t) => ({
-      key: t.key,
-      name: t.name,
-      cssFilename: t.cssFilename,
-      cssUrl: t.cssUrl,
-      cssHash: t.cssHash,
-      cssBytes: t.cssBytes,
-    }));
+  let cssFilename = '';
+  let cssUrl = '';
+  let cssBytes = 0;
+  const stableCssPath = path.join(scriptsDir, `${slug}.css`);
+  if (sidecarBuf && sidecarBuf.length > 0) {
+    cssFilename = `${slug}.css`;
+    cssUrl = `${baseUrl}/scripts/${cssFilename}`;
+    cssBytes = sidecarBuf.length;
+    await writeAtomic(scriptsDir, cssFilename, sidecarBuf);
+  } else {
+    await fs.unlink(stableCssPath).catch(() => {});
+  }
 
-    const metaRecord = {
-      slug,
-      filename,
-      loaderBytes: loaderBuf.length,
-      runtimeFilename,
-      runtimeUrl: `${baseUrl}/scripts/${runtimeFilename}`,
-      runtimeHash,
-      runtimeBytes: runtimeBuf.length,
-      themes: themesMeta,
-      cssFilename,
-      cssUrl,
-      cssBytes,
-      currentFiles,
-      previousFiles,
-      previousRuntimeFilename,
-      previousThemeAssets,
-      themeName: typeof meta.themeName === 'string' ? meta.themeName.slice(0, 120) : slug,
-      mode: meta.mode === 'bundle' ? 'bundle' : 'single',
-      targetSummary:
-        typeof meta.targetSummary === 'string'
-          ? meta.targetSummary.slice(0, 200)
-          : 'All Sub-Accounts',
-      locationId: typeof meta.locationId === 'string' ? meta.locationId.slice(0, 120) : '',
-      updatedAt,
-      ...extraMeta,
-    };
+  // 3. Retain previous release's hashed files; prune older orphans for this slug
+  const currentFiles = [runtimeFilename, ...validatedThemes.map((t) => t.cssFilename)];
+  const currentSet = new Set(currentFiles);
+  const previousFiles = priorCurrentFiles.filter((f) => !currentSet.has(f));
+  const keepSet = new Set([...currentFiles, ...previousFiles]);
 
-    await writeAtomic(scriptsDir, metaFilename, Buffer.from(JSON.stringify(metaRecord, null, 2), 'utf8'));
+  const allEntries = await fs.readdir(scriptsDir);
+  for (const entry of allEntries) {
+    if (belongsToSlugHashed(entry, slug) && !keepSet.has(entry)) {
+      await fs.unlink(path.join(scriptsDir, entry)).catch(() => {});
+    }
+  }
 
-    return {
-      slug,
-      filename,
-      url: `${baseUrl}/scripts/${filename}`,
-      loaderBytes: loaderBuf.length,
-      runtimeFilename,
-      runtimeUrl: `${baseUrl}/scripts/${runtimeFilename}`,
-      runtimeHash,
-      runtimeBytes: runtimeBuf.length,
-      themes: themesMeta,
-      cssFilename,
-      cssUrl,
-      cssBytes,
-      updatedAt,
-      metaRecord,
-    };
-  });
+  const previousRuntimeFilename =
+    prevMeta && typeof prevMeta.runtimeFilename === 'string' && prevMeta.runtimeFilename !== runtimeFilename
+      ? prevMeta.runtimeFilename
+      : prevMeta && typeof prevMeta.previousRuntimeFilename === 'string'
+        ? prevMeta.previousRuntimeFilename
+        : null;
+
+  const previousThemeAssets =
+    prevMeta && Array.isArray(prevMeta.themes)
+      ? prevMeta.themes.filter((t) => t && typeof t.cssFilename === 'string' && !currentSet.has(t.cssFilename))
+      : [];
+
+  const themesMeta = validatedThemes.map((t) => ({
+    key: t.key,
+    name: t.name,
+    cssFilename: t.cssFilename,
+    cssUrl: t.cssUrl,
+    cssHash: t.cssHash,
+    cssBytes: t.cssBytes,
+  }));
+
+  const metaRecord = {
+    slug,
+    filename,
+    loaderBytes: loaderBuf.length,
+    runtimeFilename,
+    runtimeUrl: `${baseUrl}/scripts/${runtimeFilename}`,
+    runtimeHash,
+    runtimeBytes: runtimeBuf.length,
+    themes: themesMeta,
+    cssFilename,
+    cssUrl,
+    cssBytes,
+    currentFiles,
+    previousFiles,
+    previousRuntimeFilename,
+    previousThemeAssets,
+    themeName: typeof meta.themeName === 'string' ? meta.themeName.slice(0, 120) : slug,
+    mode: meta.mode === 'bundle' ? 'bundle' : 'single',
+    targetSummary:
+      typeof meta.targetSummary === 'string'
+        ? meta.targetSummary.slice(0, 200)
+        : 'All Sub-Accounts',
+    locationId: typeof meta.locationId === 'string' ? meta.locationId.slice(0, 120) : '',
+    updatedAt,
+    ...extraMeta,
+  };
+
+  await writeAtomic(scriptsDir, metaFilename, Buffer.from(JSON.stringify(metaRecord, null, 2), 'utf8'));
+
+  return {
+    slug,
+    filename,
+    url: `${baseUrl}/scripts/${filename}`,
+    loaderBytes: loaderBuf.length,
+    runtimeFilename,
+    runtimeUrl: `${baseUrl}/scripts/${runtimeFilename}`,
+    runtimeHash,
+    runtimeBytes: runtimeBuf.length,
+    themes: themesMeta,
+    cssFilename,
+    cssUrl,
+    cssBytes,
+    updatedAt,
+    metaRecord,
+  };
+}
+
+/**
+ * Atomically write a hosted release (hashed runtime + per-theme CSS + stable entry + optional sidecar CSS)
+ * while retaining 1 prior release's hashed files and pruning older orphans for `slug`.
+ */
+export async function writeHostedRelease(params) {
+  return withPublishLock(`${path.resolve(params.scriptsDir)}::${params.slug}`, () =>
+    writeHostedReleaseUnlocked(params)
+  );
 }
 
 /**
@@ -420,104 +424,108 @@ export async function publishAgencyBundle({
 }) {
   const baseUrl = normalizeBaseUrl(publicBaseUrl);
   const resolvedCompiler = compiler || (await loadDefaultCompiler());
+  const initialAgency = await store.getAgency();
+  const lockSlug = initialAgency?.slug || DEFAULT_AGENCY_SLUG;
 
-  const [agency, themes, assignments] = await Promise.all([
-    store.getAgency(),
-    store.listThemes(),
-    store.listAssignments(),
-  ]);
+  return withPublishLock(`${path.resolve(scriptsDir)}::${lockSlug}`, async () => {
+    const [agency, themes, assignments] = await Promise.all([
+      store.getAgency(),
+      store.listThemes(),
+      store.listAssignments(),
+    ]);
 
-  const locationsByThemeId = new Map();
-  for (const assignment of assignments) {
-    const list = locationsByThemeId.get(assignment.themeId) || [];
-    list.push(assignment.locationId);
-    locationsByThemeId.set(assignment.themeId, list);
-  }
+    const locationsByThemeId = new Map();
+    for (const assignment of assignments) {
+      const list = locationsByThemeId.get(assignment.themeId) || [];
+      list.push(assignment.locationId);
+      locationsByThemeId.set(assignment.themeId, list);
+    }
 
-  const locationThemes = [];
-  let assignedLocationCount = 0;
-  for (const theme of themes) {
-    const locationIds = locationsByThemeId.get(theme.id) || [];
-    if (locationIds.length === 0) continue;
-    assignedLocationCount += locationIds.length;
-    locationThemes.push({
-      theme: {
-        ...theme.config,
-        id: theme.id,
-        name: theme.name,
+    const locationThemes = [];
+    let assignedLocationCount = 0;
+    for (const theme of themes) {
+      const locationIds = locationsByThemeId.get(theme.id) || [];
+      if (locationIds.length === 0) continue;
+      assignedLocationCount += locationIds.length;
+      locationThemes.push({
+        theme: {
+          ...theme.config,
+          id: theme.id,
+          name: theme.name,
+        },
+        locationIds,
+      });
+    }
+
+    const agencyDomain = agency.agencyConfig?.brand?.domain || DEFAULT_AGENCY_DOMAIN;
+    const result = resolvedCompiler.compileAgencyBundle(
+      {
+        slug: agency.slug,
+        agencyDomain,
+        locationThemes,
+        agencyConfig: agency.agencyConfig,
       },
-      locationIds,
+      { compact, origin: baseUrl }
+    );
+
+    const entryCode = typeof result.loaderJs === 'string' ? result.loaderJs : result.entryJs || '';
+    const loaderBuf = Buffer.from(entryCode, 'utf8');
+    const runtimeBuf = Buffer.from(result.runtimeJs, 'utf8');
+    const sidecarBuf = result.sidecarCss ? Buffer.from(result.sidecarCss, 'utf8') : Buffer.alloc(0);
+
+    const validatedThemes = (result.themeAssets || []).map((asset) => {
+      const cssBuf = Buffer.from(asset.css, 'utf8');
+      const cssFilename = asset.cssFilename || `${result.slug}.${asset.key}.${asset.cssHash}.css`;
+      return {
+        key: asset.key,
+        name: asset.name || asset.key,
+        cssBuf,
+        cssFilename,
+        cssHash: asset.cssHash,
+        cssBytes: cssBuf.length,
+        cssUrl: `${baseUrl}/scripts/${cssFilename}`,
+      };
     });
-  }
 
-  const agencyDomain = agency.agencyConfig?.brand?.domain || DEFAULT_AGENCY_DOMAIN;
-  const result = resolvedCompiler.compileAgencyBundle(
-    {
-      slug: agency.slug,
-      agencyDomain,
-      locationThemes,
-      agencyConfig: agency.agencyConfig,
-    },
-    { compact, origin: baseUrl }
-  );
+    const deployedAt = new Date().toISOString();
+    await writeHostedReleaseUnlocked({
+      scriptsDir,
+      publicBaseUrl: baseUrl,
+      slug: result.slug,
+      loaderBuf,
+      runtimeBuf,
+      runtimeFilename: result.runtimeFilename,
+      runtimeHash: result.runtimeHash,
+      validatedThemes,
+      sidecarBuf,
+      meta: {
+        themeName: agency.name || result.slug,
+        mode: 'bundle',
+        targetSummary: result.targetSummary,
+        locationId: result.locationId || '',
+      },
+      extraMeta: {
+        themeCount: validatedThemes.length,
+        assignedLocationCount,
+      },
+      updatedAt: deployedAt,
+    });
 
-  const entryCode = typeof result.loaderJs === 'string' ? result.loaderJs : result.entryJs || '';
-  const loaderBuf = Buffer.from(entryCode, 'utf8');
-  const runtimeBuf = Buffer.from(result.runtimeJs, 'utf8');
-  const sidecarBuf = result.sidecarCss ? Buffer.from(result.sidecarCss, 'utf8') : Buffer.alloc(0);
-
-  const validatedThemes = (result.themeAssets || []).map((asset) => {
-    const cssBuf = Buffer.from(asset.css, 'utf8');
-    const cssFilename = asset.cssFilename || `${result.slug}.${asset.key}.${asset.cssHash}.css`;
-    return {
-      key: asset.key,
-      name: asset.name || asset.key,
-      cssBuf,
-      cssFilename,
-      cssHash: asset.cssHash,
-      cssBytes: cssBuf.length,
-      cssUrl: `${baseUrl}/scripts/${cssFilename}`,
-    };
-  });
-
-  const deployedAt = new Date().toISOString();
-  await writeHostedRelease({
-    scriptsDir,
-    publicBaseUrl: baseUrl,
-    slug: result.slug,
-    loaderBuf,
-    runtimeBuf,
-    runtimeFilename: result.runtimeFilename,
-    runtimeHash: result.runtimeHash,
-    validatedThemes,
-    sidecarBuf,
-    meta: {
-      themeName: agency.name || result.slug,
-      mode: 'bundle',
+    const updatedAgency = await store.recordDeployment({
+      runtimeHash: result.runtimeHash,
       targetSummary: result.targetSummary,
-      locationId: result.locationId || '',
-    },
-    extraMeta: {
-      themeCount: validatedThemes.length,
+      deployedAt,
+    });
+
+    const deployment = await buildDeploymentSummary({
+      agency: updatedAgency,
+      publicBaseUrl: baseUrl,
+      scriptsDir,
+      compiler: resolvedCompiler,
+      hostedResult: result,
       assignedLocationCount,
-    },
-    updatedAt: deployedAt,
-  });
+    });
 
-  const updatedAgency = await store.recordDeployment({
-    runtimeHash: result.runtimeHash,
-    targetSummary: result.targetSummary,
-    deployedAt,
+    return { agency: updatedAgency, result, deployment };
   });
-
-  const deployment = await buildDeploymentSummary({
-    agency: updatedAgency,
-    publicBaseUrl: baseUrl,
-    scriptsDir,
-    compiler: resolvedCompiler,
-    hostedResult: result,
-    assignedLocationCount,
-  });
-
-  return { agency: updatedAgency, result, deployment };
 }
