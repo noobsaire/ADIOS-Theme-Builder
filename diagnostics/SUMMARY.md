@@ -1,5 +1,12 @@
 # GHL Ground Truth Diagnostics Summary
 
+## Unauthenticated `/login` Capture (2026-12-18)
+
+- Captured the unauthenticated Classic-shell login screen on `https://app.ad-ios.com/` in a clean, cookieless Playwright Chromium context (`1440x900`).
+- Verified `loginRoot` (`.hl_login`, `#app .hl_login--body`, `section.hl_login` — `1/1`), `loginCard` (`.hl_login--body .card` — `1/1`), and `loginFooter` (`.foot-note` — `1/1`).
+- Confirmed `.hl_login .login-card-heading` is an inner heading wrapper inside `.card-body` (removed from `loginCard`), and confirmed `.hl_login-card`, `.hl_login--footer`, and `.login-footer-links` matched `0` elements (pruned from `src/engine/ghlSelectors.ts`).
+- Saved sanitized login DOM skeleton to [`fixtures/classic/login.html`](../fixtures/classic/login.html) with all text masked and URLs/attributes scrubbed.
+
 ## Additional Clean Location Spot-Check (2026-12-18)
 
 - Read-only check in a signed-in clean location reconfirmed the Classic shell: `#sidebar-v2` and `.hl_header` each matched once.
@@ -72,11 +79,11 @@
 | `conversationsOutbound` | modern | *(none)* | `[data-testid="message-outbound"]`<br>`.v2-msg-outbound`<br>`.hl-v2-bubble-out` | **UNVERIFIED** — all selectors in group matched 0 across all 12 screens (candidates for removal) |
 | `primaryButton` | classic | *(none)* | `.btn.btn-primary:not(.btn-circle)`<br>`.hl-btn-primary`<br>`button.btn-success` | **UNVERIFIED** — all selectors in group matched 0 across all 12 screens (candidates for removal) |
 | `primaryButton` | modern | `.n-button--primary-type` (3/12, max 1)<br>`.hr-button--primary-type` (2/12, max 3)<br>`.hr-button--primary` (12/12, max 2) | `[data-testid="primary-btn"]`<br>`.hl-v2-btn-primary` | Dead entries are **UNVERIFIED** candidates for removal; HighRise `.hr-button--primary*` renders inside Classic `#sidebar-v2` shell |
-| `loginRoot` | classic | *(none)* | `.hl_login`<br>`#app .hl_login--body`<br>`section.hl_login` | Not tested (logged-in session; `/login` not visited) |
-| `loginRoot` | modern | *(none)* | `[data-testid="login-page"]`<br>`.v2-login-root`<br>`.hl-v2-auth-shell` | Not tested (logged-in session; `/login` not visited) |
-| `loginCard` | classic | *(none)* | `.hl_login--body .card`<br>`.hl_login .login-card-heading`<br>`.hl_login-card` | Not tested (logged-in session; `/login` not visited) |
-| `loginCard` | modern | *(none)* | `[data-testid="login-card"]`<br>`.v2-login-card`<br>`.hl-v2-auth-card` | Not tested (logged-in session; `/login` not visited) |
-| `loginFooter` | classic | *(none)* | `.hl_login--footer`<br>`.login-footer-links`<br>`.foot-note` | Not tested (logged-in session; `/login` not visited) |
-| `loginFooter` | modern | *(none)* | `[data-testid="login-footer"]`<br>`.v2-login-footer`<br>`.hl-v2-auth-footer` | Not tested (logged-in session; `/login` not visited) |
+| `loginRoot` | classic | `.hl_login` (1)<br>`#app .hl_login--body` (1)<br>`section.hl_login` (1) | *(none)* | Verified 2026-12-18 on unauthenticated `/login` |
+| `loginRoot` | modern | *(none)* | `[data-testid="login-page"]`<br>`.v2-login-root`<br>`.hl-v2-auth-shell` | Pruned (New UI out of scope) |
+| `loginCard` | classic | `.hl_login--body .card` (1) | `.hl_login .login-card-heading`<br>`.hl_login-card` | `.login-card-heading` is inner heading only; `.hl_login-card` matched 0 (pruned) |
+| `loginCard` | modern | *(none)* | `[data-testid="login-card"]`<br>`.v2-login-card`<br>`.hl-v2-auth-card` | Pruned (New UI out of scope) |
+| `loginFooter` | classic | `.foot-note` (1) | `.hl_login--footer`<br>`.login-footer-links` | Verified `.foot-note` (1); dead candidates matched 0 (pruned) |
+| `loginFooter` | modern | *(none)* | `[data-testid="login-footer"]`<br>`.v2-login-footer`<br>`.hl-v2-auth-footer` | Pruned (New UI out of scope) |
 | `piiTargets` | classic | *(none)* | `.contact-name`<br>`.contact-email`<br>`.contact-phone`<br>`.opportunitiesCard .card-title`<br>`.monetary-value`<br>`.hl_conversations--contact-name` | **UNVERIFIED** — all selectors in group matched 0 across all 12 screens (candidates for removal) |
 | `piiTargets` | modern | `.crm-opportunities-stage-value` (1/12, max 9)<br>`#location-switcher-sidbar-v2 .hl_switcher-loc-name` (12/12, max 1) | `[data-testid="contact-name"]`<br>`[data-testid="contact-email"]`<br>`[data-testid="contact-phone"]`<br>`[data-testid="deal-value"]`<br>`.v2-pii-field`<br>`a[data-tour="opp-card-name"]`<br>`.crm-opportunities-card-fields td`<br>`.custom-inline-email input`<br>`.custom-inline-phone input`<br>`.panel-resize-slot--contact-details input` | Dead entries are **UNVERIFIED** candidates for removal |

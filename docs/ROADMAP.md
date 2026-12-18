@@ -6,8 +6,9 @@ Prioritized engineering backlog maintained alongside the repository guidance in 
 
 | Priority | Known Issue | Status | Primary Files |
 | --- | --- | --- | --- |
+| **P0** | Top Bar Navigation Layout Fix | **Done** (horizontal `.lead-connector` flow, `position: static` `.hl_nav-settings`, collapse button & divider hiding, `58px` `section.w-full` + `.hl_header` offset, Playwright layout test) | `src/engine/compileCss.ts`, `tests/e2e/computed-styles.spec.ts` |
 | **P1** | #1 Fixture-based production preview | **Done** (production-only CSS + Classic fixture preview + compiled runtime in iframe + Playwright `test:e2e` suite) | `src/components/preview/`, `fixtures/classic/`, `tests/e2e/` |
-| **P2** | #2 Selector cleanup & `diagnose()` health UI | **Panel implemented** (paste/import report workflow); remaining live captures pending | `src/engine/ghlSelectors.ts`, `src/components/preview/` |
+| **P2** | #2 Selector cleanup & `diagnose()` health UI | **Done** (Selector Health panel, verified `.chat-bubble-outbound`, `.crm-opportunities-card`, and unauthenticated `/login` selectors + `fixtures/classic/login.html` + `Login` preview route) | `src/engine/ghlSelectors.ts`, `src/components/preview/`, `fixtures/classic/login.html` |
 | **P3** | #3 Split shared structural CSS from per-theme tokens | **Done** (shared identical structural sections once with `:is()`; theme tokens/conditional overrides stay scoped) | `src/engine/compileCss.ts` |
 | **P4** | #4 Content-hashed immutable assets & single CSS source | **Done** (immutable hashed `.runtime.<hash>.js` + per-theme `.<themeKey>.<hash>.css`, stable `/scripts/<slug>.js`, hash-versioned `localStorage`, CSP `<link>` fallback, 1-release retention, **Deploy to live** UI) | `src/engine/hash.ts`, `src/engine/compileJs.ts`, `src/engine/compileHostedJs.ts`, `server/index.mjs`, `src/components/modals/ExportModal.tsx` |
 | **P5** | #5 Narrow `MutationObserver`, PatchManager, Flyouts & lifecycle | **Done** (`PatchManager` restore, `FlyoutManager`, narrowed `#sidebar-v2`/`.hl_header` observer, `destroy()`, source-scoped `register()`) | `src/engine/compileJs.ts`, `src/engine/compileHostedJs.ts` |
@@ -31,8 +32,7 @@ Prioritized engineering backlog maintained alongside the repository guidance in 
   - Completed live GHL audit across 12 captures (full selector table in [`diagnostics/SUMMARY.md`](../diagnostics/SUMMARY.md)).
   - Restructured `src/engine/ghlSelectors.ts` into `shell` (Classic `#sidebar-v2`) and `surfaces` (HighRise/NaiveUI embeds), pruned confirmed dead and New-UI-only selectors, narrowed `dashboardMain` to `.pmd-app__side-dock-main-surface` + `#location-dashboard`, cleaned dead `svg`/`.sidebar-image-icon` nav icon rules, added `<i>` tile handling, and updated `diagnose()` to wait/retry up to 10 s for `#sidebar-v2` links.
 - **Done**: Added a builder Selector Health panel that accepts the JSON array returned by `JSON.stringify(await window.__ADIOS_THEME_CONTROLLER__.diagnose())`, validates its shape, and displays match counts and matched selectors. The cross-origin handoff is user copy/paste from GHL DevTools.
-- **Done**: Verified `.chat-bubble-outbound` against an active thread, added a sanitized message fragment to the Conversations preview, and covered its production styling in Playwright.
-- **Audit closeout pending**: Capture the unauthenticated `/login` screen when an unauthenticated session is available. The currently available GHL tab is authenticated; direct `/login` navigation in that session previously produced an empty app view. This access setup did not block P3. `.crm-opportunities-card` is verified from a populated board and covered by its sanitized fixture and computed-style test.
+- **Done**: Verified `.chat-bubble-outbound` against an active thread, `.crm-opportunities-card` against a populated board, and `loginRoot` / `loginCard` / `loginFooter` against live unauthenticated `https://app.ad-ios.com/`; added sanitized fragments/fixtures (`fixtures/classic/login.html`) and covered all of them in Playwright (`tests/e2e/computed-styles.spec.ts`).
 
 ### P3 — Shared Structural CSS + Per-Theme Token Blocks (Issue #3)
 - **Done**: `compileBundleCss()` now groups identical generated structural sections under a combined `:is(html[data-ag-theme="…"], …)` root while leaving token blocks, custom CSS, and theme-dependent feature sections scoped to their themes. Bundles containing intentionally global custom CSS retain the original theme-by-theme order so cascade behavior stays unchanged.
@@ -52,6 +52,34 @@ Prioritized engineering backlog maintained alongside the repository guidance in 
 
 ### P6 — Remove `detectLayout()` Misclassification (Issue #6) — Done
 - **Resolution**: Deleted `detectLayout()` and `data-ag-layout` from `src/engine/compileJs.ts`, removed the Classic/New UI toggle and `ghlLayout` state from the store and preview components (no CSS consumed `data-ag-layout`, and New UI is out of scope for now). See [`diagnostics/SUMMARY.md`](../diagnostics/SUMMARY.md) for the original misclassification evidence.
+
+---
+
+## Next Feature Wave (Prioritized vs. `ghldashboardbuilder.com/builder`)
+
+Prioritized backlog comparing AD-IOS Theme Builder against `ghldashboardbuilder.com/builder` (audited 2026-12-18).
+
+### Already Ahead in AD-IOS Theme Builder
+AD-IOS already ships capabilities that are either locked behind paid tiers (`$480–$880`) or absent in the competitor's free builder:
+- Full **Menu Editor** (rename, reorder, hide, custom badges, custom link colors)
+- **Motion Studio** (`motionPreset` + GPU-composited card lift, route transitions, button micro-interactions, nav hover slide)
+- **Gradient Studio** + automatic dark-canvas contrast adaptation (`--ag-control-*`, `--ag-focus-ring`)
+- **Custom CSS** (scoped or global)
+- **Multi-theme bundles** (All Sub-Accounts base + per-Location ID overrides)
+- **Hosted CDN delivery** (content-hashed immutable runtime & per-theme CSS + 1-click **Deploy to live**)
+
+### Prioritized Execution Order
+
+| Priority | Task / Wave | Scope & Rationale |
+| --- | --- | --- |
+| **P0 (Immediate)** | **Fix Top Bar Navigation Layout** — **Done** | Fixed `navMode === 'topbar'` in `src/engine/compileCss.ts`: converted `#sidebar-v2 > .relative.flex.flex-col` and `.lead-connector` to horizontal `flex-row`, reset `.hl_nav-settings` to `position: static` with a left border, hid `.hl_collapse-button`, compacted logo/switcher/search, hid `.divider`, and offset `.sidebar-v2-location > section.w-full` + `.hl_header` by `58px`. Verified with Vitest + Playwright layout assertions. |
+| **P2 (Closeout)** | **Unauthenticated `/login` Audit & Preview Screen** — **Done** | Verified `loginRoot`, `loginCard`, and `loginFooter` against live unauthenticated `https://app.ad-ios.com/`, pruned dead login selectors, added sanitized `fixtures/classic/login.html` + `ghlBaseline.css` login defaults, wired the `Login` preview route, and added Playwright computed-style tests. |
+| **Wave 1** | **Menu Favourites & Live Menu Counts** | Pin/star frequent nav items (persisted per user/location) and support live dynamic unread/count badges via narrow DOM observation in `PatchManager`, extending `MenuEditorSection.tsx`. |
+| **Wave 2** | **Header Utility Controls & Branded Notification Pop-ups** | Show/hide/customize `.hl_header--controls` utility buttons and add dismissible agency announcement/notification pop-ups mounted cleanly with `destroy()` teardown. |
+| **Wave 3** | **Multi-Language & RTL Support + Location-Scoped Language Switcher** | Support 15 languages (including Arabic, Hebrew, and Urdu RTL with `dir="rtl"` layout adjustments), an optional header language toggle, and a Location ID allowlist for where the toggle appears. |
+| **Wave 4** | **Welcome Banner & Login Studio Polish** | Banner background modes (`Design`, `Photo` with `light`/`medium`/`dark` darken, custom 2-color gradient) and extra layouts (`Hero`, `Tiles`, `Card`); Login quotes, a "Larger view" visual layout picker modal, and an inline white-label logo setup guide. |
+| **Wave 5** | **Shareable Design Links & Guarded Custom JS** | Shareable read-only preview URLs (`?design=...`) and optional guarded Custom JS injection alongside Custom CSS. |
+| **Last (Deferred)** | **Additional Templates & New GHL UI Toggle** | Expanding preset templates (32+) and adding an `Old` / `New` HighLevel layout toggle — explicitly deferred to last per user priority and Classic-shell scope. |
 
 ---
 
