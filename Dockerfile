@@ -13,10 +13,15 @@ WORKDIR /app
 ENV NODE_ENV=production \
     PORT=3000 \
     DIST_DIR=/app/dist \
-    SCRIPTS_DIR=/data/scripts
+    SCRIPTS_DIR=/data/scripts \
+    AGENCY_SCRIPT_SLUG=ad-ios
+
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --from=builder /app/dist ./dist
-COPY server/index.mjs ./server/index.mjs
+COPY --from=builder /app/dist-server ./dist-server
+COPY server/ ./server/
 
 RUN mkdir -p /data/scripts
 
