@@ -374,17 +374,24 @@ test.describe('Classic GHL fixture computed styles', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('renders sanitized Login fixture and applies Login Page Studio styles', async ({
+  test('switches to Agency & Login workspace, previews native login when OFF, and applies Global Custom Login Page styles and layouts when ON', async ({
     page,
   }) => {
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
     await page.goto('/');
 
+    // 1. Switch workspace to Agency & Login
     await page
-      .locator('[data-tour-section="preview-toolbar"]')
-      .getByRole('button', { name: 'Login', exact: true })
+      .getByRole('radiogroup', { name: 'Workspace mode' })
+      .getByRole('radio', { name: 'Agency & Login' })
       .click();
+
+    await expect(page.locator('main')).toContainText('app.ad-ios.com/login');
+    const nativeNotice = page.locator('main').getByRole('status');
+    await expect(nativeNotice).toContainText(
+      'Global Custom Login Page is OFF — previewing native GoHighLevel login.'
+    );
 
     const iframeEl = page.locator('iframe[title="AD-IOS Live GoHighLevel Preview"]');
     await expect(iframeEl).toBeVisible();
@@ -393,9 +400,28 @@ test.describe('Classic GHL fixture computed styles', () => {
     if (!frame) throw new Error('Preview iframe contentFrame not available');
     await frame.waitForSelector('section.hl_login');
 
-    const loginSection = page.locator('[data-tour-section="login"]');
+    // While OFF, login preview renders native GHL without data-ag-theme
+    await expect
+      .poll(() =>
+        frame.evaluate(() => ({
+          themeAttr: document.documentElement.getAttribute('data-ag-theme'),
+          bgImage: getComputedStyle(document.querySelector('section.hl_login')!).backgroundImage,
+          footerDisplay: getComputedStyle(document.querySelector('.foot-note')!).display,
+        }))
+      )
+      .toEqual({
+        themeAttr: null,
+        bgImage: 'none',
+        footerDisplay: 'block',
+      });
+
+    // 2. Toggle Enable Global Custom Login Page ON inside [data-tour-section="agency-login"]
+    const loginSection = page.locator('[data-tour-section="agency-login"]');
     const accordion = loginSection.getByRole('button').first();
     if ((await accordion.getAttribute('aria-expanded')) !== 'true') await accordion.click();
+
+    await loginSection.getByRole('switch', { name: 'Enable Global Custom Login Page' }).click();
+    await expect(nativeNotice).toHaveCount(0);
 
     await expect
       .poll(() =>
@@ -407,6 +433,8 @@ test.describe('Classic GHL fixture computed styles', () => {
             .getPropertyValue('--ag-radius-card')
             .trim();
           return {
+            themeAttr: document.documentElement.getAttribute('data-ag-theme'),
+            scopeAttr: document.documentElement.getAttribute('data-ag-scope'),
             bgImage: root ? getComputedStyle(root).backgroundImage : 'none',
             cardRadius: card ? getComputedStyle(card).borderRadius : null,
             expectedRadius,
@@ -415,6 +443,8 @@ test.describe('Classic GHL fixture computed styles', () => {
         })
       )
       .toEqual({
+        themeAttr: 'agency-global',
+        scopeAttr: 'login',
         bgImage: expect.stringContaining('gradient'),
         cardRadius: expect.any(String),
         expectedRadius: expect.any(String),
@@ -422,18 +452,56 @@ test.describe('Classic GHL fixture computed styles', () => {
       });
 
     const loginStyles = await frame.evaluate(() => {
+      const root = document.querySelector('section.hl_login')!;
       const card = document.querySelector('.hl_login--body .card');
       const expectedRadius = getComputedStyle(document.documentElement)
         .getPropertyValue('--ag-radius-card')
         .trim();
       return {
+        initialBgImage: getComputedStyle(root).backgroundImage,
         cardRadius: card ? getComputedStyle(card).borderRadius : null,
         expectedRadius,
       };
     });
     expect(loginStyles.cardRadius).toBe(loginStyles.expectedRadius);
 
-    // Toggle Hide HighLevel Powered-By Footer off and verify footer becomes visible
+    // 3. Switch login layouts (Split Brand -> Obsidian Dark -> Glass Card) and verify preview updates
+    await loginSection.getByRole('button', { name: /Obsidian Dark/ }).click();
+    await expect(loginSection.getByRole('button', { name: /Obsidian Dark/ })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    await expect(loginSection).toContainText('obsidian-dark layout');
+
+    await expect
+      .poll(() =>
+        frame.evaluate(
+          () => getComputedStyle(document.querySelector('section.hl_login')!).backgroundImage
+        )
+      )
+      .not.toBe(loginStyles.initialBgImage);
+
+    const obsidianBgImage = await frame.evaluate(
+      () => getComputedStyle(document.querySelector('section.hl_login')!).backgroundImage
+    );
+    expect(obsidianBgImage).toContain('rgb(9, 13, 26)');
+
+    await loginSection.getByRole('button', { name: /Glass Card/ }).click();
+    await expect(loginSection.getByRole('button', { name: /Glass Card/ })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    await expect(loginSection).toContainText('glass-card layout');
+
+    await expect
+      .poll(() =>
+        frame.evaluate(
+          () => getComputedStyle(document.querySelector('section.hl_login')!).backgroundImage
+        )
+      )
+      .toBe(loginStyles.initialBgImage);
+
+    // 4. Toggle Hide HighLevel Powered-By Footer off and verify footer becomes visible
     await loginSection.getByRole('switch', { name: /Hide HighLevel Powered-By Footer/ }).click();
     await expect
       .poll(() =>

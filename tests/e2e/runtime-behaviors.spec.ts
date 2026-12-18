@@ -299,3 +299,80 @@ test.describe('Compiled runtime behaviors inside preview iframe', () => {
     expect(result.convOrderAfterDestroy).toBe('2');
   });
 });
+
+test.describe('Builder workspace separation & Deploy / Export modal UI smoke', () => {
+  test('Sub-Account workspace hides legacy global sections and opens DeployModal and slimmed ExportModal', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.goto('/');
+    await expect(
+      page.locator('aside[aria-label="Theme customization controls"]')
+    ).toBeVisible();
+
+    const workspaceGroup = page.getByRole('radiogroup', { name: 'Workspace mode' });
+    await expect(
+      workspaceGroup.getByRole('radio', { name: 'Sub-Account Themes' })
+    ).toHaveAttribute('aria-checked', 'true');
+
+    // Sub-Account workspace hides Login Page Studio, Targeting & Scope, and Custom App Domain
+    await expect(page.locator('[data-tour-section="login"]')).toHaveCount(0);
+    await expect(page.locator('[data-tour-section="targeting"]')).toHaveCount(0);
+    await expect(page.getByText('Login Page Studio')).toHaveCount(0);
+    await expect(page.getByText('Targeting & Scope')).toHaveCount(0);
+    await expect(page.getByText('Custom App Domain')).toHaveCount(0);
+
+    // Clicking Generate JS opens DeployModal with permanent /scripts/ad-ios.js URL, no script filename input, and Single/Multiple toggle
+    await page.getByRole('button', { name: 'Generate JS', exact: true }).click();
+    const deployDialog = page.getByRole('dialog', {
+      name: /Generate JS — Deploy to Sub-Accounts/,
+    });
+    await expect(deployDialog).toBeVisible();
+    await expect(deployDialog).toContainText('/scripts/ad-ios.js');
+
+    // Only the location search input exists (no editable script slug/filename input)
+    const deployInputs = deployDialog.locator('input');
+    await expect(deployInputs).toHaveCount(1);
+    await expect(deployInputs.first()).toHaveAttribute('aria-label', 'Search locations');
+
+    const deployModeGroup = deployDialog.getByRole('radiogroup', {
+      name: 'Deploy selection mode',
+    });
+    const singleRadio = deployModeGroup.getByRole('radio', { name: 'Single Location' });
+    const multiRadio = deployModeGroup.getByRole('radio', { name: 'Multiple Locations' });
+    await expect(singleRadio).toBeVisible();
+    await expect(multiRadio).toBeVisible();
+    await expect(singleRadio).toHaveAttribute('aria-checked', 'true');
+
+    await multiRadio.click();
+    await expect(multiRadio).toHaveAttribute('aria-checked', 'true');
+
+    await deployDialog.getByRole('button', { name: 'Close dialog' }).click();
+    await expect(deployDialog).toBeHidden();
+
+    // Clicking Export Code opens slimmed raw export modal (1. Custom CSS, 2. Custom JS, Install & Debug)
+    await page.getByRole('button', { name: 'Export Code' }).click();
+    const exportDialog = page.getByRole('dialog', { name: 'Export Raw Theme Code' });
+    await expect(exportDialog).toBeVisible();
+
+    const cssTab = exportDialog.getByRole('button', { name: '1. Custom CSS' });
+    const jsTab = exportDialog.getByRole('button', { name: '2. Custom JS' });
+    const guideTab = exportDialog.getByRole('button', { name: 'Install & Debug' });
+    await expect(cssTab).toBeVisible();
+    await expect(jsTab).toBeVisible();
+    await expect(guideTab).toBeVisible();
+
+    await jsTab.click();
+    await expect(exportDialog.locator('pre')).toContainText('"mode":"locations"');
+
+    await guideTab.click();
+    await expect(exportDialog).toContainText('Option A: Single-Script Hosted Deploy');
+    await expect(exportDialog).toContainText('Option B: Manual Raw Custom CSS + Custom JS');
+
+    await exportDialog.getByRole('button', { name: 'Close dialog' }).click();
+    await expect(exportDialog).toBeHidden();
+    expect(pageErrors).toEqual([]);
+  });
+});
