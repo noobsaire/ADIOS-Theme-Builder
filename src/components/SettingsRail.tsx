@@ -43,8 +43,22 @@ export function SettingsRail({ onOpenTemplates }: SettingsRailProps) {
   return (
     <aside
       aria-label="Theme customization controls"
-      className="w-full lg:w-[376px] lg:shrink-0 lg:h-[calc(100vh-56px)] lg:overflow-y-auto adios-scroll px-3.5 py-4 space-y-2.5 bg-[#EEF3F9] border-t lg:border-t-0 lg:border-r border-slate-200/90"
+      className="w-full lg:w-[360px] lg:shrink-0 lg:h-full lg:min-h-0 lg:overflow-y-auto adios-scroll px-3.5 py-3.5 space-y-2.5 bg-[#F3F6FA] border-t lg:border-t-0 lg:border-r border-slate-200/90"
     >
+      <div className="sticky top-0 z-10 -mx-1 flex items-center justify-between gap-3 bg-[#F3F6FA] px-1 pb-3 pt-1">
+        <div className="min-w-0">
+          <h1 className="text-[14px] font-semibold tracking-[-0.02em] text-slate-900">
+            Theme settings
+          </h1>
+          <p className="mt-0.5 text-[11px] text-slate-600">
+            Changes appear in the preview as you edit.
+          </p>
+        </div>
+        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-800">
+          <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden="true" />
+          Live
+        </span>
+      </div>
       <AccordionCard
         id="template"
         title="Template"

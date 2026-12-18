@@ -95,7 +95,7 @@ export function PreviewWorkspace() {
         : 'w-full max-w-[1160px]';
 
   return (
-    <main className="relative flex-1 min-w-0 flex flex-col bg-[#E8EFF7] lg:h-[calc(100vh-56px)] overflow-hidden">
+    <main className="relative flex-1 min-w-0 flex flex-col bg-[#E8EFF7] h-[64svh] min-h-[420px] lg:h-full lg:min-h-0 overflow-hidden">
       {/* Floating Preview Toolbar */}
       <div
         data-tour-section="preview-toolbar"

@@ -33,7 +33,7 @@ export default function App() {
   }, [toastMessage, showToast]);
 
   return (
-    <div className="min-h-screen lg:h-screen flex flex-col bg-[#EEF3F9] text-slate-900 overflow-x-hidden">
+    <div className="min-h-screen lg:h-dvh lg:overflow-hidden flex flex-col bg-[#F3F6FA] text-slate-900 overflow-x-hidden">
       <HeaderBar
         onOpenLibrary={() => setLibraryOpen(true)}
         onOpenDeploy={() => setDeployOpen(true)}
@@ -42,7 +42,7 @@ export default function App() {
       />
 
       {/* Responsive Split Workspace: Preview top on mobile/tablet, Left Rail + Right Preview on Desktop */}
-      <div className="flex-1 flex flex-col-reverse lg:flex-row min-h-0">
+      <div className="flex-1 flex flex-col-reverse lg:flex-row min-h-0 lg:overflow-hidden">
         {workspaceMode === 'agency' ? (
           <AgencyStudioRail />
         ) : (

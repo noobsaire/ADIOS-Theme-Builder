@@ -184,7 +184,7 @@ export function AgencyStudioRail() {
   return (
     <aside
       aria-label="Agency and login customization controls"
-      className="w-full lg:w-[376px] lg:shrink-0 lg:h-[calc(100vh-56px)] lg:overflow-y-auto adios-scroll px-3.5 py-4 space-y-2.5 bg-[#EEF3F9] border-t lg:border-t-0 lg:border-r border-slate-200/90"
+      className="w-full lg:w-[360px] lg:shrink-0 lg:h-full lg:min-h-0 lg:overflow-y-auto adios-scroll px-3.5 py-3.5 space-y-2.5 bg-[#F3F6FA] border-t lg:border-t-0 lg:border-r border-slate-200/90"
     >
       {/* Compact Live Summary Strip */}
       <div className="rounded-2xl border border-slate-200/90 bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">

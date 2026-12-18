@@ -36,6 +36,7 @@ export function AccordionCard({
           type="button"
           onClick={onToggle}
           aria-expanded={open}
+          aria-controls={`${id}-panel`}
           className="flex flex-1 min-w-0 items-center gap-3 text-left cursor-pointer group focus:outline-none"
         >
           <span
@@ -62,7 +63,7 @@ export function AccordionCard({
         {headerAction && <div className="shrink-0 pl-1">{headerAction}</div>}
       </div>
 
-      <div className="accordion-body" data-open={open ? 'true' : 'false'}>
+      <div id={`${id}-panel`} className="accordion-body" data-open={open ? 'true' : 'false'}>
         <div className="accordion-inner">
           <div className="px-3.5 pb-4 pt-1 border-t border-slate-100 space-y-4">{children}</div>
         </div>
