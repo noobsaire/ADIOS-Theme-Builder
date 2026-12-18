@@ -14,20 +14,26 @@ const ALL_CLASSIC_FIXTURES = import.meta.glob<string>('../../../../fixtures/clas
 });
 
 describe('Classic GHL preview fixtures and baseline CSS', () => {
-  it('loads all 5 Classic fixtures as non-empty raw HTML containing #sidebar-v2 and hl_header', () => {
+  it('loads all 6 Classic fixtures as non-empty raw HTML with expected shell or login roots', () => {
     expect(FIXTURE_ROUTES.map((r) => r.id)).toEqual([
       'dashboard',
       'conversations',
       'contacts',
       'opportunities',
       'calendars',
+      'login',
     ]);
 
     for (const route of FIXTURE_ROUTES) {
       const html = FIXTURE_HTML[route.id];
       expect(html.length, `${route.id} fixture length`).toBeGreaterThan(1000);
-      expect(html, `${route.id} #sidebar-v2`).toContain('id="sidebar-v2"');
-      expect(html, `${route.id} hl_header`).toContain('hl_header');
+      if (route.id === 'login') {
+        expect(html, 'login section.hl_login').toContain('class="hl_login"');
+        expect(html, 'login .hl_login--body').toContain('hl_login--body');
+      } else {
+        expect(html, `${route.id} #sidebar-v2`).toContain('id="sidebar-v2"');
+        expect(html, `${route.id} hl_header`).toContain('hl_header');
+      }
       // Raw fixture files on disk remain untouched with blank src=""
       expect(html, `${route.id} untouched src=""`).toContain('src=""');
     }
@@ -42,6 +48,7 @@ describe('Classic GHL preview fixtures and baseline CSS', () => {
       'contacts.html',
       'conversations.html',
       'dashboard.html',
+      'login.html',
       'opportunities.html',
     ]);
   });

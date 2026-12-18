@@ -15,7 +15,8 @@ export type PreviewRoute =
   | 'conversations'
   | 'contacts'
   | 'opportunities'
-  | 'calendars';
+  | 'calendars'
+  | 'login';
 
 export type ViewportMode = 'desktop' | 'tablet' | 'mobile';
 

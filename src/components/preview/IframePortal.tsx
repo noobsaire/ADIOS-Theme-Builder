@@ -70,6 +70,7 @@ interface PreviewIframeWindow extends Window {
 
 function mapPathToFixtureRoute(rawPath: string): PreviewRoute | null {
   const lower = String(rawPath || '').toLowerCase();
+  if (lower.includes('/login')) return 'login';
   if (lower.includes('/conversations')) return 'conversations';
   if (lower.includes('/contacts')) return 'contacts';
   if (lower.includes('/opportunities')) return 'opportunities';
@@ -114,6 +115,9 @@ const INSPECT_ORDER: readonly GhlPartKey[] = [
   'sidebarNavList',
   'sidebar',
   'dashboardMain',
+  'loginFooter',
+  'loginCard',
+  'loginRoot',
 ];
 
 export function IframePortal({
@@ -198,6 +202,9 @@ export function IframePortal({
     win.AppUtils = {
       RouteHelper: {
         getCurrentRoute: () => {
+          if (routeRef.current === 'login') {
+            return { path: '/login', fullPath: '/login' };
+          }
           const meta =
             FIXTURE_ROUTES.find((r) => r.id === routeRef.current) ?? FIXTURE_ROUTES[0];
           const fullPath = `/v2/location/${locationIdRef.current}${meta.path}`;

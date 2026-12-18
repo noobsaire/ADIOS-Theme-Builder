@@ -301,4 +301,149 @@ test.describe('Classic GHL fixture computed styles', () => {
     expect(inputRadius.actual).toBe(inputRadius.expected);
     expect(pageErrors).toEqual([]);
   });
+
+  test('renders Top bar navigation horizontally without overlapping settings or header', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    await page.goto('/');
+
+    const templateSection = page.locator('[data-tour-section="template"]');
+    const accordion = templateSection.getByRole('button').first();
+    if ((await accordion.getAttribute('aria-expanded')) !== 'true') await accordion.click();
+
+    await templateSection.getByRole('button', { name: /Browse 18 AD-IOS Templates/ }).click();
+    await page
+      .getByRole('dialog', { name: 'AD-IOS Template Gallery' })
+      .getByRole('button', { name: /Executive Horizon/ })
+      .click();
+
+    const frame = await getPreviewFrame(page);
+    await frame.waitForSelector('html[data-ag-topbar="true"]');
+
+    const layout = await frame.evaluate(() => {
+      const sidebar = document.querySelector('#sidebar-v2');
+      const leadConnector = document.querySelector('#sidebar-v2 .lead-connector');
+      const navHeader = document.querySelector('#sidebar-v2 .hl_nav-header');
+      const settings = document.querySelector('#sidebar-v2 .hl_nav-settings');
+      const header = document.querySelector('.hl_header');
+      const dash = document.querySelector('#sb_dashboard');
+      const conv = document.querySelector('#sb_conversations');
+      const sbSettings = document.querySelector('#sb_settings');
+
+      const sbRect = sidebar?.getBoundingClientRect();
+      const hdrRect = header?.getBoundingClientRect();
+      const navHdrRect = navHeader?.getBoundingClientRect();
+      const settingsBoxRect = settings?.getBoundingClientRect();
+      const dashRect = dash?.getBoundingClientRect();
+      const convRect = conv?.getBoundingClientRect();
+      const setRect = sbSettings?.getBoundingClientRect();
+
+      return {
+        topbarAttr: document.documentElement.getAttribute('data-ag-topbar'),
+        viewportWidth: window.innerWidth,
+        sidebarHeight: sbRect?.height ?? 0,
+        sidebarWidth: sbRect?.width ?? 0,
+        leadDirection: leadConnector ? getComputedStyle(leadConnector).flexDirection : null,
+        settingsPosition: settings ? getComputedStyle(settings).position : null,
+        headerTop: hdrRect?.top ?? -1,
+        headerLeft: hdrRect?.left ?? -1,
+        navHeaderRight: navHdrRect?.right ?? 0,
+        settingsLeft: settingsBoxRect?.left ?? 0,
+        dashRect: dashRect ? { left: dashRect.left, right: dashRect.right, top: dashRect.top, bottom: dashRect.bottom, width: dashRect.width, height: dashRect.height } : null,
+        convRect: convRect ? { left: convRect.left, right: convRect.right, top: convRect.top, bottom: convRect.bottom, width: convRect.width, height: convRect.height } : null,
+        setRect: setRect ? { left: setRect.left, right: setRect.right, top: setRect.top, bottom: setRect.bottom, width: setRect.width, height: setRect.height } : null,
+      };
+    });
+
+    expect(layout.topbarAttr).toBe('true');
+    expect(layout.sidebarHeight).toBe(58);
+    expect(layout.sidebarWidth).toBe(layout.viewportWidth);
+    expect(layout.leadDirection).toBe('row');
+    expect(layout.settingsPosition).toBe('static');
+    expect(layout.headerTop).toBe(58);
+    expect(layout.headerLeft).toBe(0);
+    expect(layout.dashRect?.width).toBeGreaterThan(20);
+    expect(layout.dashRect?.bottom).toBeLessThanOrEqual(58);
+    expect(layout.convRect?.width).toBeGreaterThan(20);
+    expect(layout.convRect?.bottom).toBeLessThanOrEqual(58);
+    expect(layout.setRect?.width).toBeGreaterThan(20);
+    // Settings is pinned at the right end and does not overlap the scrollable nav container
+    expect(layout.settingsLeft).toBeGreaterThanOrEqual(layout.navHeaderRight - 1);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('renders sanitized Login fixture and applies Login Page Studio styles', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    await page.goto('/');
+
+    await page
+      .locator('[data-tour-section="preview-toolbar"]')
+      .getByRole('button', { name: 'Login', exact: true })
+      .click();
+
+    const iframeEl = page.locator('iframe[title="AD-IOS Live GoHighLevel Preview"]');
+    await expect(iframeEl).toBeVisible();
+    const handle = await iframeEl.elementHandle();
+    const frame = await handle?.contentFrame();
+    if (!frame) throw new Error('Preview iframe contentFrame not available');
+    await frame.waitForSelector('section.hl_login');
+
+    const loginSection = page.locator('[data-tour-section="login"]');
+    const accordion = loginSection.getByRole('button').first();
+    if ((await accordion.getAttribute('aria-expanded')) !== 'true') await accordion.click();
+
+    await expect
+      .poll(() =>
+        frame.evaluate(() => {
+          const root = document.querySelector('section.hl_login');
+          const card = document.querySelector('.hl_login--body .card');
+          const footer = document.querySelector('.foot-note');
+          const expectedRadius = getComputedStyle(document.documentElement)
+            .getPropertyValue('--ag-radius-card')
+            .trim();
+          return {
+            bgImage: root ? getComputedStyle(root).backgroundImage : 'none',
+            cardRadius: card ? getComputedStyle(card).borderRadius : null,
+            expectedRadius,
+            footerDisplay: footer ? getComputedStyle(footer).display : null,
+          };
+        })
+      )
+      .toEqual({
+        bgImage: expect.stringContaining('gradient'),
+        cardRadius: expect.any(String),
+        expectedRadius: expect.any(String),
+        footerDisplay: 'none',
+      });
+
+    const loginStyles = await frame.evaluate(() => {
+      const card = document.querySelector('.hl_login--body .card');
+      const expectedRadius = getComputedStyle(document.documentElement)
+        .getPropertyValue('--ag-radius-card')
+        .trim();
+      return {
+        cardRadius: card ? getComputedStyle(card).borderRadius : null,
+        expectedRadius,
+      };
+    });
+    expect(loginStyles.cardRadius).toBe(loginStyles.expectedRadius);
+
+    // Toggle Hide HighLevel Powered-By Footer off and verify footer becomes visible
+    await loginSection.getByRole('switch', { name: /Hide HighLevel Powered-By Footer/ }).click();
+    await expect
+      .poll(() =>
+        frame.evaluate(() => {
+          const footer = document.querySelector('.foot-note');
+          return footer ? getComputedStyle(footer).display : null;
+        })
+      )
+      .toBe('block');
+
+    expect(pageErrors).toEqual([]);
+  });
 });

@@ -4,6 +4,7 @@ import conversationsHtml from '../../../fixtures/classic/conversations.html?raw'
 import contactsHtml from '../../../fixtures/classic/contacts.html?raw';
 import opportunitiesHtml from '../../../fixtures/classic/opportunities.html?raw';
 import calendarsHtml from '../../../fixtures/classic/calendars.html?raw';
+import loginHtml from '../../../fixtures/classic/login.html?raw';
 import conversationOutboundFragment from '../../../fixtures/classic/fragments/conversation-outbound.html?raw';
 import opportunityCardFragment from '../../../fixtures/classic/fragments/opportunity-card.html?raw';
 
@@ -12,7 +13,8 @@ export type FixtureRoute =
   | 'conversations'
   | 'contacts'
   | 'opportunities'
-  | 'calendars';
+  | 'calendars'
+  | 'login';
 
 export interface FixtureRouteMeta {
   id: FixtureRoute;
@@ -26,6 +28,7 @@ export const FIXTURE_ROUTES: readonly FixtureRouteMeta[] = [
   { id: 'contacts', label: 'Contacts', path: '/contacts/smart_list/All' },
   { id: 'opportunities', label: 'Opportunities', path: '/opportunities' },
   { id: 'calendars', label: 'Calendars', path: '/calendars/view' },
+  { id: 'login', label: 'Login', path: '/login' },
 ] as const;
 
 export const FIXTURE_HTML: Record<FixtureRoute, string> = {
@@ -34,6 +37,7 @@ export const FIXTURE_HTML: Record<FixtureRoute, string> = {
   contacts: contactsHtml,
   opportunities: opportunitiesHtml,
   calendars: calendarsHtml,
+  login: loginHtml,
 };
 
 function encodeSvgDataUri(svg: string): string {

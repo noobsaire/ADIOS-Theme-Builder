@@ -30,6 +30,7 @@ const ROUTE_ICONS: Record<PreviewRoute, typeof LayoutDashboard> = {
   contacts: Users,
   opportunities: Kanban,
   calendars: Calendar,
+  login: Lock,
 };
 
 export function PreviewWorkspace() {
@@ -57,7 +58,10 @@ export function PreviewWorkspace() {
     config.targeting.mode === 'single' && config.targeting.locationId
       ? config.targeting.locationId
       : 'LOC_PLACEHOLDER';
-  const displayPath = `/v2/location/${locationSegment}${activeRouteMeta.path}`;
+  const displayPath =
+    previewRoute === 'login'
+      ? '/login'
+      : `/v2/location/${locationSegment}${activeRouteMeta.path}`;
 
   const frameWidthClass =
     viewport === 'mobile'

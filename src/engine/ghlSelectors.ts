@@ -266,7 +266,6 @@ export const GHL_SELECTORS: Record<GhlPartKey, GhlSelectorEntry> = {
     label: 'Login Page Canvas',
     description: 'Full-viewport login wrapper.',
     shell: [
-      // UNVERIFIED — /login not audited yet
       '.hl_login',
       '#app .hl_login--body',
       'section.hl_login',
@@ -276,23 +275,13 @@ export const GHL_SELECTORS: Record<GhlPartKey, GhlSelectorEntry> = {
   loginCard: {
     label: 'Login Form Card',
     description: 'Authentication card containing email/password inputs.',
-    shell: [
-      // UNVERIFIED — /login not audited yet
-      '.hl_login--body .card',
-      '.hl_login .login-card-heading',
-      '.hl_login-card',
-    ],
+    shell: ['.hl_login--body .card'],
     surfaces: [],
   },
   loginFooter: {
     label: 'Login Powered-By Footer',
     description: 'HighLevel / LeadConnector footer links on the login screen.',
-    shell: [
-      // UNVERIFIED — /login not audited yet
-      '.hl_login--footer',
-      '.login-footer-links',
-      '.foot-note',
-    ],
+    shell: ['.foot-note'],
     surfaces: [],
   },
   piiTargets: {
