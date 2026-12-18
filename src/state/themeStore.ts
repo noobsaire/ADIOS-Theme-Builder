@@ -55,6 +55,7 @@ export type SectionId =
   | 'login'
   | 'opportunities'
   | 'buttonsPrivacy'
+  | 'elementStyles'
   | 'targeting'
   | 'customCss';
 
@@ -147,6 +148,7 @@ export interface ThemeStoreState {
   resetLocationToDefault: (locationId: string) => Promise<StoreActionResult<DeployAgencyResponse>>;
 
   setOpenSection: (section: SectionId | null) => void;
+  focusSection: (section: SectionId) => void;
   setPreviewRoute: (route: PreviewRoute) => void;
   setViewport: (viewport: ViewportMode) => void;
   toggleInspector: () => void;
@@ -1062,6 +1064,18 @@ export function createThemeStore() {
         else if (nextOpen === 'welcome') nextRoute = 'dashboard';
         return { openSectionId: nextOpen, previewRoute: nextRoute };
       });
+    },
+
+    focusSection: (section) => {
+      set((state) => ({
+        openSectionId: section,
+        previewRoute:
+          section === 'opportunities'
+            ? 'opportunities'
+            : section === 'welcome'
+              ? 'dashboard'
+              : state.previewRoute,
+      }));
     },
 
     setPreviewRoute: (route) => set({ previewRoute: route }),

@@ -22,6 +22,7 @@ import {
 } from '../../engine';
 import {
   useThemeStore,
+  type SectionId,
   type PreviewRoute,
   type ViewportMode,
 } from '../../state/themeStore';
@@ -42,6 +43,22 @@ const SUBACCOUNT_ROUTES = FIXTURE_ROUTES.filter((r) => r.id !== 'login');
 const LOGIN_ROUTE_META =
   FIXTURE_ROUTES.find((r) => r.id === 'login') ?? FIXTURE_ROUTES[0];
 
+const SECTION_LABELS: Record<SectionId, string> = {
+  template: 'Template',
+  brand: 'Brand Identity',
+  colors: 'Colors & Gradient Studio',
+  elementStyles: 'Element Styling',
+  layout: 'Layout & Effects',
+  menuStyle: 'Navigation Menu Style',
+  menuEditor: 'Menu Editor',
+  welcome: 'Welcome Banner',
+  login: 'Login Page',
+  opportunities: 'Opportunities Board',
+  buttonsPrivacy: 'Buttons & Privacy Tools',
+  targeting: 'Targeting',
+  customCss: 'Custom CSS Override',
+};
+
 export function PreviewWorkspace() {
   const workspaceMode = useThemeStore((s) => s.workspaceMode);
   const config = useThemeStore((s) => s.config);
@@ -52,6 +69,7 @@ export function PreviewWorkspace() {
   const privacyActive = useThemeStore((s) => s.privacyActive);
   const setPreviewRoute = useThemeStore((s) => s.setPreviewRoute);
   const setViewport = useThemeStore((s) => s.setViewport);
+  const focusSection = useThemeStore((s) => s.focusSection);
   const toggleInspector = useThemeStore((s) => s.toggleInspector);
   const togglePrivacy = useThemeStore((s) => s.togglePrivacy);
 
@@ -184,7 +202,7 @@ export function PreviewWorkspace() {
             data-tour-section="inspector"
             onClick={toggleInspector}
             aria-pressed={inspectorMode}
-            title="Highlight targeted GHL CSS selector groups on hover"
+            title="Click a preview element to open its setting; hover to inspect the matching selector"
             className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[12px] font-medium border transition-all cursor-pointer ${
               inspectorMode
                 ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
@@ -284,8 +302,11 @@ export function PreviewWorkspace() {
               </span>
             </div>
 
-            <div className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400 hidden sm:block">
-              {viewport}
+            <div
+              title="Preview rendered from a captured Classic GoHighLevel fixture"
+              className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400 hidden sm:block"
+            >
+              Classic fixture · {viewport}
             </div>
           </div>
 
@@ -298,6 +319,15 @@ export function PreviewWorkspace() {
               inspectorMode={inspectorMode}
               onNavigate={setPreviewRoute}
               onInspectPart={setInspectedPart}
+              onSelectPart={(info) => {
+                setInspectedPart(info);
+                focusSection(info.section);
+                requestAnimationFrame(() => {
+                  document
+                    .querySelector(`[data-tour-section="${info.section}"]`)
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                });
+              }}
               onPrivacyChange={(next) => {
                 if (next !== privacyActive) togglePrivacy();
               }}
@@ -306,10 +336,18 @@ export function PreviewWorkspace() {
             {inspectorMode && inspectedPart && (
               <div className="pointer-events-none absolute bottom-3 right-3.5 z-20 flex items-center gap-2 rounded-full bg-slate-900/95 px-3 py-1.5 text-[11px] font-semibold text-slate-50 shadow-lg">
                 <span className="inline-block h-1.5 w-1.5 rounded-full bg-sky-400" />
-                <span>{inspectedPart.label}</span>
+                <span>{inspectedPart.label} · open {SECTION_LABELS[inspectedPart.section]}</span>
                 <span className="font-mono text-[10px] text-slate-300">
                   {inspectedPart.selector}
                 </span>
+              </div>
+            )}
+            {inspectorMode && !inspectedPart && (
+              <div
+                role="status"
+                className="pointer-events-none absolute bottom-3 right-3.5 z-20 rounded-full bg-slate-900/95 px-3 py-1.5 text-[11px] font-semibold text-slate-50 shadow-lg"
+              >
+                Click an element to open its setting
               </div>
             )}
           </div>

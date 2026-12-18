@@ -198,6 +198,18 @@ export interface ButtonsPrivacyConfig {
   privacyEyeEnabled: boolean;
 }
 
+export interface ElementStylesConfig {
+  cardBackground: string;
+  cardBorder: string;
+  formBackground: string;
+  formBorder: string;
+  tableHeaderBackground: string;
+  tableRowHoverBackground: string;
+  tableBorder: string;
+  outboundBubbleBackground: string;
+  outboundBubbleText: string;
+}
+
 export type TargetingMode = 'locations' | 'agency' | 'single' | 'all';
 
 export interface TargetingConfig {
@@ -247,6 +259,7 @@ export interface ThemeConfig {
   login: LoginConfig;
   opportunities: OpportunitiesConfig;
   buttonsPrivacy: ButtonsPrivacyConfig;
+  elementStyles: ElementStylesConfig;
   targeting: TargetingConfig;
   customCss: CustomCssConfig;
 }
@@ -432,6 +445,17 @@ export function createDefaultThemeConfig(): ThemeConfig {
       buttonColor: '#4F46E5',
       privacyEyeEnabled: true,
     },
+    elementStyles: {
+      cardBackground: '#FFFFFF',
+      cardBorder: '#E2E8F0',
+      formBackground: '#FFFFFF',
+      formBorder: '#CBD5E1',
+      tableHeaderBackground: '#F9FAFB',
+      tableRowHoverBackground: '#F9FAFB',
+      tableBorder: '#E5E7EB',
+      outboundBubbleBackground: '#4F46E5',
+      outboundBubbleText: '#FFFFFF',
+    },
     targeting: {
       mode: 'all',
       locationId: '',
@@ -486,6 +510,7 @@ export function agencyConfigToThemeConfig(cfg: AgencyStyleConfig): ThemeConfig {
     login: { ...cfg.login, enabled: loginEnabled },
     opportunities: { ...defaults.opportunities, enabled: false },
     buttonsPrivacy: { ...cfg.buttonsPrivacy },
+    elementStyles: { ...defaults.elementStyles },
     targeting: {
       mode: 'agency',
       locationId: '',
@@ -537,6 +562,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function parseHex(value: unknown, fallback: string): string {
+  return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value)
+    ? value.toUpperCase()
+    : fallback;
+}
+
 function parseSharedThemeSections(
   parsed: Record<string, unknown>,
   defaults: ThemeConfig
@@ -551,6 +582,7 @@ function parseSharedThemeSections(
   | 'menuItems'
   | 'login'
   | 'buttonsPrivacy'
+  | 'elementStyles'
   | 'customCss'
 > {
   const brand = isRecord(parsed.brand) ? parsed.brand : {};
@@ -560,6 +592,7 @@ function parseSharedThemeSections(
   const menuStyle = isRecord(parsed.menuStyle) ? parsed.menuStyle : {};
   const login = isRecord(parsed.login) ? parsed.login : {};
   const buttonsPrivacy = isRecord(parsed.buttonsPrivacy) ? parsed.buttonsPrivacy : {};
+  const elementStyles = isRecord(parsed.elementStyles) ? parsed.elementStyles : {};
   const customCss = isRecord(parsed.customCss) ? parsed.customCss : {};
 
   let menuItems = defaults.menuItems;
@@ -722,6 +755,29 @@ function parseSharedThemeSections(
         typeof buttonsPrivacy.privacyEyeEnabled === 'boolean'
           ? buttonsPrivacy.privacyEyeEnabled
           : defaults.buttonsPrivacy.privacyEyeEnabled,
+    },
+    elementStyles: {
+      cardBackground: parseHex(elementStyles.cardBackground, defaults.elementStyles.cardBackground),
+      cardBorder: parseHex(elementStyles.cardBorder, defaults.elementStyles.cardBorder),
+      formBackground: parseHex(elementStyles.formBackground, defaults.elementStyles.formBackground),
+      formBorder: parseHex(elementStyles.formBorder, defaults.elementStyles.formBorder),
+      tableHeaderBackground: parseHex(
+        elementStyles.tableHeaderBackground,
+        defaults.elementStyles.tableHeaderBackground
+      ),
+      tableRowHoverBackground: parseHex(
+        elementStyles.tableRowHoverBackground,
+        defaults.elementStyles.tableRowHoverBackground
+      ),
+      tableBorder: parseHex(elementStyles.tableBorder, defaults.elementStyles.tableBorder),
+      outboundBubbleBackground: parseHex(
+        elementStyles.outboundBubbleBackground,
+        defaults.elementStyles.outboundBubbleBackground
+      ),
+      outboundBubbleText: parseHex(
+        elementStyles.outboundBubbleText,
+        defaults.elementStyles.outboundBubbleText
+      ),
     },
     customCss: {
       code: typeof customCss.code === 'string' ? customCss.code : '',

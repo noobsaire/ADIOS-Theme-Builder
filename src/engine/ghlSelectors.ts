@@ -22,6 +22,9 @@ export type GhlPartKey =
   | 'badgeTag'
   | 'dropdownSurface'
   | 'cardHeader'
+  | 'contactsTable'
+  | 'contactsTableHeader'
+  | 'contactsTableRow'
   | 'highriseProvider'
   | 'loginRoot'
   | 'loginCard'
@@ -253,6 +256,24 @@ export const GHL_SELECTORS: Record<GhlPartKey, GhlSelectorEntry> = {
       '.hr-card-header',
       '.hr-card-content',
     ],
+  },
+  contactsTable: {
+    label: 'Contacts Table',
+    description: 'Contacts smart-list Tabulator table surface.',
+    shell: [],
+    surfaces: ['.contacts-table-card', '.contacts-table-card .tabulator-table'],
+  },
+  contactsTableHeader: {
+    label: 'Contacts Table Header',
+    description: 'Contacts smart-list Tabulator header and column cells.',
+    shell: [],
+    surfaces: ['.contacts-table-card .tabulator-header', '.contacts-table-card .tabulator-col'],
+  },
+  contactsTableRow: {
+    label: 'Contacts Table Row',
+    description: 'Contacts smart-list Tabulator rows and cells.',
+    shell: [],
+    surfaces: ['.contacts-table-card .tabulator-row', '.contacts-table-card .tabulator-cell'],
   },
   highriseProvider: {
     label: 'HighRise Config Provider',

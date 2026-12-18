@@ -1,4 +1,4 @@
-import { computeThemeTokens, hexToRgba, type ThemeTokens } from './colorEngine';
+import { computeThemeTokens, hexToRgba, normalizeHex, type ThemeTokens } from './colorEngine';
 import { GHL_MENU_ID_MAP, scopeSelectors } from './ghlSelectors';
 import { FONT_OPTIONS, slugifyThemeId, type ThemeConfig } from './schema';
 
@@ -46,8 +46,23 @@ function buildSingleThemeCssSections(
         : '0 4px 16px -4px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.04)';
 
   const surfaceBackdrop = config.layout.surfaceStyle === 'glass' ? 'blur(14px)' : 'none';
+  const cardBackground = normalizeHex(config.elementStyles.cardBackground, tokens.surfaceBg);
+  const cardBorder = normalizeHex(config.elementStyles.cardBorder, tokens.surfaceBorder);
+  const formBackground = normalizeHex(config.elementStyles.formBackground, tokens.controlBg);
+  const formBorder = normalizeHex(config.elementStyles.formBorder, tokens.controlBorder);
+  const outboundBubbleBackground = normalizeHex(
+    config.elementStyles.outboundBubbleBackground,
+    tokens.primary
+  );
+  const outboundBubbleText = normalizeHex(
+    config.elementStyles.outboundBubbleText,
+    tokens.onPrimary
+  );
+  const tableHeaderBackground = normalizeHex(config.elementStyles.tableHeaderBackground, '#F9FAFB');
+  const tableRowHoverBackground = normalizeHex(config.elementStyles.tableRowHoverBackground, '#F9FAFB');
+  const tableBorder = normalizeHex(config.elementStyles.tableBorder, '#E5E7EB');
   const surfaceBgValue =
-    config.layout.surfaceStyle === 'glass' ? hexToRgba(tokens.surfaceBg, 0.82) : tokens.surfaceBg;
+    config.layout.surfaceStyle === 'glass' ? hexToRgba(cardBackground, 0.82) : cardBackground;
 
   const iconPx =
     config.menuStyle.iconSize === 'sm'
@@ -62,7 +77,7 @@ function buildSingleThemeCssSections(
       : config.layout.motionPreset === 'subtle'
         ? { fast: '120ms', base: '180ms', ease: 'cubic-bezier(0.25, 0.1, 0.25, 1)' }
         : config.layout.motionPreset === 'energetic'
-          ? { fast: '180ms', base: '280ms', ease: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
+          ? { fast: '180ms', base: '280ms', ease: 'cubic-bezier(0.16, 1, 0.3, 1)' }
           : { fast: '160ms', base: '240ms', ease: 'cubic-bezier(0.22, 1, 0.36, 1)' };
 
   const sections: string[] = [];
@@ -430,8 +445,8 @@ ${root} #sidebar-v2 .v2-collapse svg {
 }
 
 ${scopeSelectors(root, 'cardSurface')} {
-  background: var(--ag-surface-bg) !important;
-  border: 1px solid var(--ag-surface-border) !important;
+  background: ${surfaceBgValue} !important;
+  border: 1px solid ${cardBorder} !important;
   border-radius: var(--ag-radius-card) !important;
   box-shadow: var(--ag-surface-shadow) !important;
   backdrop-filter: var(--ag-surface-backdrop);
@@ -442,6 +457,20 @@ ${root} .grid-stack-item-content:has(> .hr-card) {
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
+}`);
+
+  sections.push(`${scopeSelectors(root, 'contactsTable')} {
+  border-color: ${tableBorder} !important;
+}
+${scopeSelectors(root, 'contactsTableHeader')} {
+  background-color: ${tableHeaderBackground} !important;
+  border-color: ${tableBorder} !important;
+}
+${scopeSelectors(root, 'contactsTableRow')} {
+  border-color: ${tableBorder} !important;
+}
+${scopeSelectors(root, 'contactsTableRow', ':hover')} {
+  background-color: ${tableRowHoverBackground} !important;
 }`);
 
   // 5. Primary Buttons
@@ -480,8 +509,8 @@ ${root} .hr-button--primary .hr-button__content {
 
   // 6. Conversations Outbound Bubble
   sections.push(`${scopeSelectors(root, 'conversationsOutbound')} {
-  background: var(--ag-brand-gradient) !important;
-  color: var(--ag-on-primary) !important;
+  background: ${outboundBubbleBackground} !important;
+  color: ${outboundBubbleText} !important;
   border-radius: var(--ag-radius-card) !important;
 }`);
 
@@ -516,14 +545,15 @@ ${root} .hr-button--secondary .hr-button__border {
 
 ${scopeSelectors(root, 'inputField')},
 ${scopeSelectors(root, 'selectControl')} {
-  background-color: var(--ag-control-bg) !important;
+  background-color: ${formBackground} !important;
+  border-color: ${formBorder} !important;
   color: var(--ag-text-primary) !important;
   border-radius: var(--ag-radius-control) !important;
   transition: border-color var(--ag-motion-fast) var(--ag-motion-ease), box-shadow var(--ag-motion-fast) var(--ag-motion-ease), background-color var(--ag-motion-fast) var(--ag-motion-ease);
 }
 ${root} .hr-input__border,
 ${root} .hr-base-selection__border {
-  border-color: var(--ag-control-border) !important;
+  border-color: ${formBorder} !important;
 }
 ${scopeSelectors(root, 'inputField', ':focus-within')},
 ${scopeSelectors(root, 'selectControl', ':hover')},
@@ -573,7 +603,7 @@ ${scopeSelectors(root, 'dropdownSurface')} {
 
     const headerStyle =
       config.opportunities.stageHeaderStyle === 'top-line'
-        ? `background: var(--ag-surface-bg) !important;\n  border-top: 3px solid var(--ag-primary) !important;\n  border-radius: 10px !important;`
+        ? `background: var(--ag-surface-bg) !important;\n  border-top: 3px solid var(--ag-primary) !important;\n  border-radius: 0 !important;`
         : `background: var(--ag-primary-soft) !important;\n  border: 1px solid ${hexToRgba(tokens.primary, 0.22)} !important;\n  border-radius: ${headerRadius} !important;`;
 
     const cardStyle =

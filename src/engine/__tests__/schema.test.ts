@@ -60,6 +60,24 @@ describe('schema helpers', () => {
       expect(parsed.config.layout.routeTransitions).toBe(true);
       expect(parsed.config.layout.buttonMicroInteractions).toBe(true);
       expect(parsed.config.layout.navHoverSlide).toBe(true);
+      expect(parsed.config.elementStyles.outboundBubbleBackground).toBe('#4F46E5');
+    }
+  });
+
+  it('sanitizes element-specific colors from imported theme JSON', () => {
+    const parsed = parseThemeConfigJson(JSON.stringify({
+      elementStyles: {
+        cardBackground: '#abcxyz',
+        formBorder: 'red; color: black',
+        outboundBubbleText: '#123456',
+      },
+    }));
+
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.config.elementStyles.cardBackground).toBe('#FFFFFF');
+      expect(parsed.config.elementStyles.formBorder).toBe('#CBD5E1');
+      expect(parsed.config.elementStyles.outboundBubbleText).toBe('#123456');
     }
   });
 

@@ -20,7 +20,7 @@ export function ColorField({ label, value, onChange }: ColorFieldProps) {
     <label className="block">
       <span className="block text-[11px] font-medium text-slate-600 mb-1">{label}</span>
       <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/60 px-2 py-1.5 focus-within:border-blue-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-500/15 transition-all">
-        <span className="relative h-6 w-6 shrink-0 rounded-lg border border-slate-300/80 overflow-hidden shadow-2xs">
+        <span className="relative h-8 w-8 shrink-0 rounded-lg border border-slate-300/80 overflow-hidden shadow-2xs transition duration-150 hover:scale-105 hover:border-slate-500 focus-within:ring-2 focus-within:ring-blue-500/40 focus-within:ring-offset-1 active:scale-95">
           <input
             type="color"
             value={safeColor}
@@ -30,6 +30,7 @@ export function ColorField({ label, value, onChange }: ColorFieldProps) {
               onChange(next);
             }}
             aria-label={`${label} color picker`}
+            title={`Choose ${label.toLowerCase()} color`}
             className="absolute inset-0 h-full w-full opacity-0 cursor-pointer"
           />
           <span

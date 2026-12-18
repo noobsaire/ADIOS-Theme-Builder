@@ -683,6 +683,12 @@ html[data-ag-inspector="on"] [data-ag-inspect-hover="true"] {
   outline-offset: -2px !important;
 }
 
+html[data-ag-inspector="on"] [data-ag-inspect-selected="true"] {
+  outline: 2px solid #0F172A !important;
+  outline-offset: 2px !important;
+  cursor: pointer !important;
+}
+
 /* ── Responsive Viewport Preview Breakpoints ── */
 @media (max-width: 640px) {
   #sidebar-v2 {

@@ -12,6 +12,61 @@ async function getPreviewFrame(page: Page): Promise<Frame> {
 }
 
 test.describe('Classic GHL fixture computed styles', () => {
+  test('clicking a preview card opens its matching editor section', async ({ page }) => {
+    await page.goto('/');
+    const frame = await getPreviewFrame(page);
+    await page.getByRole('button', { name: /Inspector/ }).click();
+
+    const card = frame.locator('.hr-card').first();
+    await card.click();
+
+    await expect(page.locator('[data-tour-section="elementStyles"] > div > button')).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    );
+    await expect(card.locator('[data-ag-inspect-selected="true"]')).toHaveCount(1);
+  });
+
+  test('fills captured sidebar image icons with route-specific SVG placeholders', async ({ page }) => {
+    await page.goto('/');
+    const frame = await getPreviewFrame(page);
+    const dashboardIcon = frame.locator('#sb_dashboard img');
+    await expect(dashboardIcon).toHaveAttribute('data-ag-placeholder', 'nav');
+    await expect(dashboardIcon).toHaveAttribute('src', /^data:image\/svg\+xml/);
+  });
+
+  test('outbound bubble color can be edited and is reflected in the preview', async ({ page }) => {
+    await page.goto('/');
+    const frame = await getPreviewFrame(page);
+    await page
+      .locator('[data-tour-section="preview-toolbar"]')
+      .getByRole('button', { name: 'Conversations', exact: true })
+      .click();
+    await page.locator('[data-tour-section="elementStyles"] > div > button').click();
+    await page.getByRole('textbox', { name: 'Bubble' }).fill('#123456');
+    await page.getByRole('textbox', { name: 'Bubble' }).press('Tab');
+
+    await expect
+      .poll(() => frame.locator('.chat-bubble-outbound').evaluate((el) => getComputedStyle(el).backgroundColor))
+      .toBe('rgb(18, 52, 86)');
+  });
+
+  test('Contacts table header color can be edited in the preview', async ({ page }) => {
+    await page.goto('/');
+    const frame = await getPreviewFrame(page);
+    await page
+      .locator('[data-tour-section="preview-toolbar"]')
+      .getByRole('button', { name: 'Contacts', exact: true })
+      .click();
+    await page.locator('[data-tour-section="elementStyles"] > div > button').click();
+    await page.getByRole('textbox', { name: 'Header' }).fill('#123456');
+    await page.getByRole('textbox', { name: 'Header' }).press('Tab');
+
+    await expect
+      .poll(() => frame.locator('.tabulator-col').first().evaluate((el) => getComputedStyle(el).backgroundColor))
+      .toBe('rgb(18, 52, 86)');
+  });
+
   test('keeps compiled tokens and sidebar styles correct across the first five shipped themes', async ({
     page,
   }) => {
@@ -100,7 +155,7 @@ test.describe('Classic GHL fixture computed styles', () => {
     const styles = await bubble.evaluate((element) => {
       const computed = getComputedStyle(element);
       return {
-        backgroundImage: computed.backgroundImage,
+        backgroundColor: computed.backgroundColor,
         borderRadius: computed.borderRadius,
       };
     });
@@ -108,7 +163,7 @@ test.describe('Classic GHL fixture computed styles', () => {
       getComputedStyle(document.documentElement).getPropertyValue('--ag-radius-card').trim()
     );
 
-    expect(styles.backgroundImage).not.toBe('none');
+    expect(styles.backgroundColor).toBe('rgb(79, 70, 229)');
     expect(styles.borderRadius).toBe(expectedRadius);
   });
 

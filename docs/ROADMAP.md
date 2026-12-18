@@ -16,6 +16,7 @@ Prioritized engineering backlog maintained alongside the repository guidance in 
 | **P7** | #7 Documentation refresh | **Done** (`README.md`, `docs/STATUS.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`) | `README.md`, `docs/` |
 | **P8** | Shared HighRise/NaiveUI primitives, dark-canvas auto-adapt & Motion Studio | **Done** (8 shared `.hr-*`/`.n-*` primitives, `--ag-control-*`/`--ag-focus-ring` auto-adapt, `motionPreset` + 4 GPU-composited effects) | `src/engine/ghlSelectors.ts`, `src/engine/colorEngine.ts`, `src/engine/schema.ts`, `src/engine/compileCss.ts`, `src/components/sections/LayoutSection.tsx` |
 | **P9** | **Editor shell & editing workspace (GitHub #2)** | **Done** (viewport-sized desktop split, independently scrolling settings rail, clearer live-editing context, responsive preview controls, keyboard focus and reduced-motion support) | `src/App.tsx`, `src/components/SettingsRail.tsx`, `src/components/AgencyStudioRail.tsx`, `src/components/preview/PreviewWorkspace.tsx`, `src/components/ui/AccordionCard.tsx`, `src/index.css`, `tests/e2e/builder-shell.spec.ts` |
+| **P10** | **Editing workflow & preview fidelity (GitHub #3)** | **In progress** (click-to-edit inspector, element-specific colors, and live-verified Contacts Tabulator styling; broader route/content parity remains open) | `src/components/preview/`, `src/components/sections/ElementStylesSection.tsx`, `src/engine/compileCss.ts`, `src/engine/schema.ts`, `tests/e2e/computed-styles.spec.ts` |
 
 ---
 
@@ -57,6 +58,12 @@ Prioritized engineering backlog maintained alongside the repository guidance in 
 ### P9 — Editor Shell & Editing Workspace (GitHub Issue #2) — Done
 - **Resolution**: Kept the existing Zustand state and fixture iframe, fit the desktop workspace to the available viewport, gave the settings rail independent scrolling, clarified its live-editing context, and kept route and preview controls usable on narrow screens. Added visible keyboard focus, reduced-motion overrides, accordion control relationships, and responsive browser coverage in [`tests/e2e/builder-shell.spec.ts`](../tests/e2e/builder-shell.spec.ts).
 - **Scope**: UI shell only. Theme output, saved theme data, compiler, deployment flow, and the click-to-edit inspector work tracked in Issue #3 were not changed.
+
+### P10 — Editing Workflow & Preview Fidelity (GitHub Issue #3) — In Progress
+- Clicking a matched preview element selects its closest verified selector, opens and scrolls to the owning editor section, and leaves a visible selection outline while Inspector mode stays on.
+- Added independently editable card surface/border, form surface/border, Contacts table header/row-hover/border, and outbound-message colors. Buttons, navigation, and Opportunities retain their existing dedicated controls.
+- Verified the Contacts preview's Tabulator structure (`.contacts-table-card`, `.tabulator-header`, `.tabulator-col`, `.tabulator-row`, and `.tabulator-cell`) against both the captured fixture and an authenticated live Contacts route. The live dashboard also confirmed the Classic sidebar, cards, and SVG structure. This is targeted current-interface verification; broader route and release parity still needs ongoing comparison.
+- Playwright checks cover clicking a card to open its editor section and live preview updates for bubble and Contacts table colors. No production theme was deployed during this verification.
 
 ---
 

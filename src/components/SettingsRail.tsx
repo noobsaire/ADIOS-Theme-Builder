@@ -3,6 +3,7 @@ import {
   Code2,
   Kanban,
   LayoutGrid,
+  Layers3,
   ListChecks,
   Palette,
   PanelTop,
@@ -17,6 +18,7 @@ import { ToggleSwitch } from './ui/ToggleSwitch';
 import { TemplateSection } from './sections/TemplateSection';
 import { BrandSection } from './sections/BrandSection';
 import { ColorsSection } from './sections/ColorsSection';
+import { ElementStylesSection } from './sections/ElementStylesSection';
 import { LayoutSection } from './sections/LayoutSection';
 import { MenuStyleSection } from './sections/MenuStyleSection';
 import { MenuEditorSection } from './sections/MenuEditorSection';
@@ -92,6 +94,17 @@ export function SettingsRail({ onOpenTemplates }: SettingsRailProps) {
         onToggle={() => setOpenSection('colors')}
       >
         <ColorsSection />
+      </AccordionCard>
+
+      <AccordionCard
+        id="elementStyles"
+        title="Element Styling"
+        subtitle="Cards · forms · tables · messages"
+        icon={<Layers3 className="h-4 w-4" />}
+        open={isOpen('elementStyles')}
+        onToggle={() => setOpenSection('elementStyles')}
+      >
+        <ElementStylesSection />
       </AccordionCard>
 
       <AccordionCard

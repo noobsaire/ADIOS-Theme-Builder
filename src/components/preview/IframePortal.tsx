@@ -12,7 +12,7 @@ import {
   type RuntimeThemePayload,
   type ThemeConfig,
 } from '../../engine';
-import type { PreviewRoute } from '../../state/themeStore';
+import type { PreviewRoute, SectionId } from '../../state/themeStore';
 import {
   FIXTURE_HTML,
   FIXTURE_ROUTES,
@@ -28,6 +28,7 @@ export interface InspectedPartInfo {
   part: GhlPartKey;
   label: string;
   selector: string;
+  section: SectionId;
 }
 
 interface IframePortalProps {
@@ -37,6 +38,7 @@ interface IframePortalProps {
   inspectorMode: boolean;
   onNavigate?: (route: PreviewRoute) => void;
   onInspectPart?: (info: InspectedPartInfo | null) => void;
+  onSelectPart?: (info: InspectedPartInfo) => void;
   onPrivacyChange?: (active: boolean) => void;
 }
 
@@ -114,9 +116,19 @@ const INSPECT_ORDER: readonly GhlPartKey[] = [
   'navIcon',
   'navItem',
   'sidebarControls',
-  'primaryButton',
   'cardSurface',
+  'contactsTableHeader',
+  'contactsTableRow',
+  'contactsTable',
   'opportunityStageHeader',
+  'opportunityCard',
+  'conversationsOutbound',
+  'primaryButton',
+  'secondaryButton',
+  'inputField',
+  'selectControl',
+  'checkboxControl',
+  'cardHeader',
   'opportunitiesBoard',
   'headerActions',
   'topHeader',
@@ -128,6 +140,40 @@ const INSPECT_ORDER: readonly GhlPartKey[] = [
   'loginRoot',
 ];
 
+const INSPECT_SECTIONS: Record<GhlPartKey, SectionId> = {
+  sidebar: 'colors',
+  sidebarNavList: 'menuStyle',
+  sidebarControls: 'layout',
+  navItem: 'menuEditor',
+  navItemActive: 'menuStyle',
+  navItemText: 'menuEditor',
+  navIcon: 'menuStyle',
+  topHeader: 'layout',
+  headerActions: 'layout',
+  dashboardMain: 'colors',
+  cardSurface: 'elementStyles',
+  contactsTable: 'elementStyles',
+  contactsTableHeader: 'elementStyles',
+  contactsTableRow: 'elementStyles',
+  opportunitiesBoard: 'opportunities',
+  opportunityStageHeader: 'opportunities',
+  opportunityCard: 'opportunities',
+  conversationsOutbound: 'elementStyles',
+  primaryButton: 'buttonsPrivacy',
+  secondaryButton: 'buttonsPrivacy',
+  inputField: 'elementStyles',
+  selectControl: 'elementStyles',
+  checkboxControl: 'elementStyles',
+  badgeTag: 'colors',
+  dropdownSurface: 'colors',
+  cardHeader: 'elementStyles',
+  highriseProvider: 'elementStyles',
+  loginRoot: 'login',
+  loginCard: 'login',
+  loginFooter: 'login',
+  piiTargets: 'buttonsPrivacy',
+};
+
 export function IframePortal({
   config,
   previewRoute,
@@ -135,6 +181,7 @@ export function IframePortal({
   inspectorMode,
   onNavigate,
   onInspectPart,
+  onSelectPart,
   onPrivacyChange,
 }: IframePortalProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -144,6 +191,8 @@ export function IframePortal({
   onNavigateRef.current = onNavigate;
   const onInspectPartRef = useRef(onInspectPart);
   onInspectPartRef.current = onInspectPart;
+  const onSelectPartRef = useRef(onSelectPart);
+  onSelectPartRef.current = onSelectPart;
   const onPrivacyChangeRef = useRef(onPrivacyChange);
   onPrivacyChangeRef.current = onPrivacyChange;
 
@@ -395,6 +444,7 @@ export function IframePortal({
     if (!doc) return;
 
     let lastHighlighted: Element | null = null;
+    let selectedElement: Element | null = null;
     const clearHighlight = () => {
       if (lastHighlighted) {
         lastHighlighted.removeAttribute('data-ag-inspect-hover');
@@ -402,42 +452,86 @@ export function IframePortal({
       }
     };
 
+    const clearSelection = () => {
+      selectedElement?.removeAttribute('data-ag-inspect-selected');
+      selectedElement = null;
+    };
+
     if (!inspectorMode) {
       clearHighlight();
+      clearSelection();
       onInspectPartRef.current?.(null);
       return;
     }
 
-    const handleMouseOver = (e: MouseEvent) => {
-      const target = e.target as Element | null;
-      if (!target) return;
-
+    const findPart = (target: Element): InspectedPartInfo | null => {
+      let best: InspectedPartInfo | null = null;
+      let bestDistance = Number.POSITIVE_INFINITY;
       for (const part of INSPECT_ORDER) {
-        const selectors = getSelectorList(part);
-        for (const sel of selectors) {
+        for (const sel of getSelectorList(part)) {
           try {
             const matched = target.closest(sel);
             if (matched) {
-              if (matched !== lastHighlighted) {
-                clearHighlight();
-                matched.setAttribute('data-ag-inspect-hover', 'true');
-                lastHighlighted = matched;
+              let distance = 0;
+              for (
+                let node: Element | null = target;
+                node && node !== matched;
+                node = node.parentElement
+              ) {
+                distance += 1;
               }
-              onInspectPartRef.current?.({
-                part,
-                label: GHL_SELECTORS[part].label,
-                selector: sel,
-              });
-              return;
+              if (distance < bestDistance) {
+                best = {
+                  part,
+                  label: GHL_SELECTORS[part].label,
+                  selector: sel,
+                  section: INSPECT_SECTIONS[part],
+                };
+                bestDistance = distance;
+              }
             }
           } catch {
             // Skip invalid selector defensively
           }
         }
       }
+      return best;
+    };
+
+    const handleMouseOver = (e: MouseEvent) => {
+      const target = e.target as Element | null;
+      if (!target) return;
+
+      const info = findPart(target);
+      const matched = info ? target.closest(info.selector) : null;
+      if (info && matched) {
+        if (matched !== lastHighlighted) {
+          clearHighlight();
+          matched.setAttribute('data-ag-inspect-hover', 'true');
+          lastHighlighted = matched;
+        }
+        onInspectPartRef.current?.(info);
+        return;
+      }
 
       clearHighlight();
       onInspectPartRef.current?.(null);
+    };
+
+    const handleInspectClick = (e: MouseEvent) => {
+      const target = e.target as Element | null;
+      if (!target || target.closest('#adios-welcome-banner, #adios-hover-flyout, #adios-privacy-eye')) return;
+      const info = findPart(target);
+      if (!info) return;
+      const selected = target.closest(info.selector);
+      if (!selected) return;
+
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      clearSelection();
+      selected.setAttribute('data-ag-inspect-selected', 'true');
+      selectedElement = selected;
+      onSelectPartRef.current?.(info);
     };
 
     const handleMouseLeave = () => {
@@ -447,10 +541,13 @@ export function IframePortal({
 
     doc.addEventListener('mouseover', handleMouseOver);
     doc.addEventListener('mouseleave', handleMouseLeave);
+    doc.addEventListener('click', handleInspectClick, true);
     return () => {
       doc.removeEventListener('mouseover', handleMouseOver);
       doc.removeEventListener('mouseleave', handleMouseLeave);
+      doc.removeEventListener('click', handleInspectClick, true);
       clearHighlight();
+      clearSelection();
     };
   }, [docReady, inspectorMode]);
 
