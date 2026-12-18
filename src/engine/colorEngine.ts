@@ -38,6 +38,10 @@ export interface ThemeTokens {
   canvasIsDark: boolean;
   surfaceBg: string;
   surfaceBorder: string;
+  controlBg: string;
+  controlHoverBg: string;
+  controlBorder: string;
+  focusRing: string;
   textPrimary: string;
   textSecondary: string;
 
@@ -297,6 +301,10 @@ export function computeThemeTokens(config: ThemeConfig): ThemeTokens {
   const canvasIsDark = relativeLuminance(canvasBg) < 0.35;
   const surfaceBg = canvasIsDark ? mixHexOklab(canvasBg, '#FFFFFF', 0.08) : '#FFFFFF';
   const surfaceBorder = canvasIsDark ? 'rgba(255, 255, 255, 0.12)' : '#E2E8F0';
+  const controlBg = canvasIsDark ? mixHexOklab(canvasBg, '#FFFFFF', 0.12) : '#FFFFFF';
+  const controlHoverBg = canvasIsDark ? mixHexOklab(canvasBg, '#FFFFFF', 0.18) : '#F8FAFC';
+  const controlBorder = canvasIsDark ? 'rgba(255, 255, 255, 0.16)' : '#CBD5E1';
+  const focusRing = hexToRgba(primary, canvasIsDark ? 0.38 : 0.24);
   const textPrimary = canvasIsDark ? '#F8FAFC' : '#0F172A';
   const textSecondary = canvasIsDark ? '#94A3B8' : '#64748B';
 
@@ -417,6 +425,10 @@ export function computeThemeTokens(config: ThemeConfig): ThemeTokens {
     canvasIsDark,
     surfaceBg,
     surfaceBorder,
+    controlBg,
+    controlHoverBg,
+    controlBorder,
+    focusRing,
     textPrimary,
     textSecondary,
     buttonBg,

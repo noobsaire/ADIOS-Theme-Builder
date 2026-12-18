@@ -51,6 +51,11 @@ describe('schema helpers', () => {
       expect(parsed.config.palette.sidebarBg).toBeTruthy();
       expect(parsed.config.menuItems.length).toBe(DEFAULT_MENU_ITEMS.length);
       expect(parsed.config.customCss.scopeToTheme).toBe(true);
+      expect(parsed.config.layout.motionPreset).toBe('smooth');
+      expect(parsed.config.layout.cardHoverLift).toBe(true);
+      expect(parsed.config.layout.routeTransitions).toBe(true);
+      expect(parsed.config.layout.buttonMicroInteractions).toBe(true);
+      expect(parsed.config.layout.navHoverSlide).toBe(true);
     }
   });
 

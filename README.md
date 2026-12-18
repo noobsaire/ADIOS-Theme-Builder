@@ -48,7 +48,7 @@ Append `?adios_debug=1` to any GHL URL or run in the browser DevTools console:
 window.__ADIOS_THEME_CONTROLLER__.diagnose()
 ```
 
-This waits up to 10 s for `#sidebar-v2` nav links to hydrate, then logs the active route context, active theme key, `AppUtils` availability, computed sidebar colors, and a 20-part selector match table.
+This waits up to 10 s for `#sidebar-v2` nav links to hydrate, then logs the active route context, active theme key, `AppUtils` availability, computed sidebar colors, and a selector match table across all `GHL_SELECTORS` groups.
 
 To import the selector match table into the builder, run `JSON.stringify(await window.__ADIOS_THEME_CONTROLLER__.diagnose())` in GHL DevTools and paste the returned JSON into the builder’s **Selector Health** panel.
 

@@ -4,6 +4,7 @@ export type GradientType = 'linear' | 'radial' | 'aurora' | 'duotone';
 export type GradientIntensity = 'subtle' | 'balanced' | 'vivid';
 export type CornerRadiusPreset = 'sharp' | 'modern' | 'soft';
 export type SurfaceStyle = 'flat' | 'elevated' | 'glass';
+export type MotionPreset = 'none' | 'subtle' | 'smooth' | 'energetic';
 export type IconStyle = 'outline' | 'brand' | 'spectrum' | 'tiles' | 'tiles3d';
 export type IconSize = 'sm' | 'md' | 'lg';
 export type ActiveIndicator = 'pill' | 'bar' | 'tint' | 'glow';
@@ -150,6 +151,11 @@ export interface LayoutConfig {
   ambientShimmer: boolean;
   cornerRadius: CornerRadiusPreset;
   surfaceStyle: SurfaceStyle;
+  motionPreset: MotionPreset;
+  cardHoverLift: boolean;
+  routeTransitions: boolean;
+  buttonMicroInteractions: boolean;
+  navHoverSlide: boolean;
 }
 
 export interface MenuStyleConfig {
@@ -236,7 +242,7 @@ export interface ThemeTemplatePatch {
   palette: PaletteConfig;
   gradient: GradientConfig;
   fontId: string;
-  layout: LayoutConfig;
+  layout: Partial<LayoutConfig>;
   menuStyle: MenuStyleConfig;
   welcomeBanner: Partial<WelcomeBannerConfig>;
   login: Partial<LoginConfig>;
@@ -331,6 +337,11 @@ export function createDefaultThemeConfig(): ThemeConfig {
       ambientShimmer: true,
       cornerRadius: 'modern',
       surfaceStyle: 'elevated',
+      motionPreset: 'smooth',
+      cardHoverLift: true,
+      routeTransitions: true,
+      buttonMicroInteractions: true,
+      navHoverSlide: true,
     },
     menuStyle: {
       iconStyle: 'tiles3d',
@@ -394,7 +405,10 @@ export function applyTemplatePreservingIdentity(
     palette: { ...patch.palette },
     gradient: { ...patch.gradient },
     fontId: patch.fontId,
-    layout: { ...patch.layout },
+    layout: {
+      ...createDefaultThemeConfig().layout,
+      ...patch.layout,
+    },
     menuStyle: { ...patch.menuStyle },
     welcomeBanner: {
       ...current.welcomeBanner,
@@ -540,6 +554,29 @@ export function parseThemeConfigJson(
         layout.surfaceStyle === 'glass'
           ? layout.surfaceStyle
           : defaults.layout.surfaceStyle,
+      motionPreset:
+        layout.motionPreset === 'none' ||
+        layout.motionPreset === 'subtle' ||
+        layout.motionPreset === 'smooth' ||
+        layout.motionPreset === 'energetic'
+          ? layout.motionPreset
+          : defaults.layout.motionPreset,
+      cardHoverLift:
+        typeof layout.cardHoverLift === 'boolean'
+          ? layout.cardHoverLift
+          : defaults.layout.cardHoverLift,
+      routeTransitions:
+        typeof layout.routeTransitions === 'boolean'
+          ? layout.routeTransitions
+          : defaults.layout.routeTransitions,
+      buttonMicroInteractions:
+        typeof layout.buttonMicroInteractions === 'boolean'
+          ? layout.buttonMicroInteractions
+          : defaults.layout.buttonMicroInteractions,
+      navHoverSlide:
+        typeof layout.navHoverSlide === 'boolean'
+          ? layout.navHoverSlide
+          : defaults.layout.navHoverSlide,
     },
     menuStyle: {
       iconStyle:

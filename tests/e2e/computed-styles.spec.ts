@@ -250,4 +250,55 @@ test.describe('Classic GHL fixture computed styles', () => {
 
     expect(pageErrors).toEqual([]);
   });
+
+  test('styles shared HighRise controls (secondary buttons, selects, inputs) and motion transitions', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.goto('/');
+    const frame = await getPreviewFrame(page);
+
+    const dashStyles = await frame.evaluate(() => {
+      const rootStyle = getComputedStyle(document.documentElement);
+      const secondaryBtn = document.querySelector('.hr-button--default-type');
+      const selectBox = document.querySelector('.hr-base-selection');
+      const card = document.querySelector('.hr-card');
+      return {
+        expectedRadius: rootStyle.getPropertyValue('--ag-radius-control').trim(),
+        expectedControlBg: rootStyle.getPropertyValue('--ag-control-bg').trim(),
+        btnRadius: secondaryBtn ? getComputedStyle(secondaryBtn).borderRadius : null,
+        btnBg: secondaryBtn ? getComputedStyle(secondaryBtn).backgroundColor : null,
+        selectRadius: selectBox ? getComputedStyle(selectBox).borderRadius : null,
+        cardTransitionDuration: card ? getComputedStyle(card).transitionDuration : null,
+      };
+    });
+
+    expect(dashStyles.btnRadius).toBe(dashStyles.expectedRadius);
+    expect(dashStyles.btnBg).toBeTruthy();
+    expect(dashStyles.selectRadius).toBe(dashStyles.expectedRadius);
+    expect(dashStyles.cardTransitionDuration).not.toBe('0s');
+
+    // Opportunities route has .hr-input
+    await page
+      .locator('[data-tour-section="preview-toolbar"]')
+      .getByRole('button', { name: 'Opportunities', exact: true })
+      .click();
+    await frame.waitForSelector('.hr-input', { state: 'attached' });
+
+    const inputRadius = await frame.evaluate(() => {
+      const input = document.querySelector('.hr-input');
+      const expected = getComputedStyle(document.documentElement)
+        .getPropertyValue('--ag-radius-control')
+        .trim();
+      return {
+        actual: input ? getComputedStyle(input).borderRadius : null,
+        expected,
+      };
+    });
+
+    expect(inputRadius.actual).toBe(inputRadius.expected);
+    expect(pageErrors).toEqual([]);
+  });
 });

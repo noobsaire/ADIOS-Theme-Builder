@@ -56,6 +56,15 @@ function buildSingleThemeCssSections(
         ? '22px'
         : '18px';
 
+  const motionTiming =
+    config.layout.motionPreset === 'none'
+      ? { fast: '0ms', base: '0ms', ease: 'linear' }
+      : config.layout.motionPreset === 'subtle'
+        ? { fast: '120ms', base: '180ms', ease: 'cubic-bezier(0.25, 0.1, 0.25, 1)' }
+        : config.layout.motionPreset === 'energetic'
+          ? { fast: '180ms', base: '280ms', ease: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
+          : { fast: '160ms', base: '240ms', ease: 'cubic-bezier(0.22, 1, 0.36, 1)' };
+
   const sections: string[] = [];
 
   // 1. Scoped Design Tokens
@@ -82,6 +91,13 @@ ${root} {
   --ag-surface-border: ${tokens.surfaceBorder};
   --ag-surface-shadow: ${surfaceShadow};
   --ag-surface-backdrop: ${surfaceBackdrop};
+  --ag-control-bg: ${tokens.controlBg};
+  --ag-control-hover: ${tokens.controlHoverBg};
+  --ag-control-border: ${tokens.controlBorder};
+  --ag-focus-ring: ${tokens.focusRing};
+  --ag-motion-fast: ${motionTiming.fast};
+  --ag-motion-base: ${motionTiming.base};
+  --ag-motion-ease: ${motionTiming.ease};
   --ag-text-primary: ${tokens.textPrimary};
   --ag-text-secondary: ${tokens.textSecondary};
   --ag-btn-bg: ${tokens.buttonBg};
@@ -469,6 +485,83 @@ ${root} .hr-button--primary .hr-button__content {
   border-radius: var(--ag-radius-card) !important;
 }`);
 
+  // 6b. Shared HighRise / NaiveUI Controls & Dark-Canvas Auto-Adapt
+  sections.push(`${scopeSelectors(root, 'highriseProvider')} {
+  --n-border-focus: 1px solid var(--ag-primary);
+  --n-border-hover: 1px solid var(--ag-primary);
+  --n-box-shadow-focus: 0 0 0 3px var(--ag-focus-ring);
+  --n-ripple-color: var(--ag-primary);
+  --n-border-radius: var(--ag-radius-control);
+}
+
+${scopeSelectors(root, 'secondaryButton')} {
+  background: var(--ag-control-bg) !important;
+  color: var(--ag-text-primary) !important;
+  border-color: var(--ag-control-border) !important;
+  border-radius: var(--ag-radius-control) !important;
+  transition: background-color var(--ag-motion-fast) var(--ag-motion-ease), border-color var(--ag-motion-fast) var(--ag-motion-ease), transform var(--ag-motion-fast) var(--ag-motion-ease), box-shadow var(--ag-motion-fast) var(--ag-motion-ease);
+}
+${scopeSelectors(root, 'secondaryButton', ':hover')} {
+  background: var(--ag-control-hover) !important;
+  border-color: var(--ag-primary) !important;
+}
+${root} .hr-button--default-type .hr-button__content,
+${root} .hr-button--secondary .hr-button__content {
+  color: var(--ag-text-primary) !important;
+}
+${root} .hr-button--default-type .hr-button__border,
+${root} .hr-button--secondary .hr-button__border {
+  border-color: var(--ag-control-border) !important;
+}
+
+${scopeSelectors(root, 'inputField')},
+${scopeSelectors(root, 'selectControl')} {
+  background-color: var(--ag-control-bg) !important;
+  color: var(--ag-text-primary) !important;
+  border-radius: var(--ag-radius-control) !important;
+  transition: border-color var(--ag-motion-fast) var(--ag-motion-ease), box-shadow var(--ag-motion-fast) var(--ag-motion-ease), background-color var(--ag-motion-fast) var(--ag-motion-ease);
+}
+${root} .hr-input__border,
+${root} .hr-base-selection__border {
+  border-color: var(--ag-control-border) !important;
+}
+${scopeSelectors(root, 'inputField', ':focus-within')},
+${scopeSelectors(root, 'selectControl', ':hover')},
+${scopeSelectors(root, 'selectControl', ':focus-within')} {
+  border-color: var(--ag-primary) !important;
+  box-shadow: 0 0 0 3px var(--ag-focus-ring) !important;
+}
+${root} .hr-base-selection-label,
+${root} .hr-base-selection-input,
+${root} .hr-input__input-el {
+  color: var(--ag-text-primary) !important;
+  background: transparent !important;
+}
+
+${scopeSelectors(root, 'checkboxControl')} .hr-checkbox-box {
+  border-color: var(--ag-control-border) !important;
+}
+${scopeSelectors(root, 'checkboxControl')}.hr-checkbox--checked .hr-checkbox-box {
+  background-color: var(--ag-primary) !important;
+  border-color: var(--ag-primary) !important;
+}
+
+${scopeSelectors(root, 'cardHeader')},
+${root} .hr-card .hr-text {
+  color: var(--ag-text-primary);
+}
+
+${scopeSelectors(root, 'badgeTag')} {
+  border-radius: 999px;
+}
+${root} .hr-badge--dot {
+  background-color: var(--ag-primary) !important;
+}
+
+${scopeSelectors(root, 'dropdownSurface')} {
+  border-radius: var(--ag-radius-control);
+}`);
+
   // 7. Opportunities Board
   if (config.opportunities.enabled) {
     const headerRadius =
@@ -533,7 +626,61 @@ ${
 }`);
   }
 
-  // 10. Ambient Shimmer (Motion-safe)
+  // 10. Motion & Transition Effects (Motion-safe)
+  if (config.layout.motionPreset !== 'none') {
+    const motionBlocks: string[] = [];
+
+    if (config.layout.cardHoverLift) {
+      motionBlocks.push(`${scopeSelectors(root, 'cardSurface')},
+  ${scopeSelectors(root, 'opportunityCard')} {
+    transition: transform var(--ag-motion-base) var(--ag-motion-ease), box-shadow var(--ag-motion-base) var(--ag-motion-ease), border-color var(--ag-motion-base) var(--ag-motion-ease);
+  }
+  ${scopeSelectors(root, 'cardSurface', ':hover')},
+  ${scopeSelectors(root, 'opportunityCard', ':hover')} {
+    transform: translateY(-2px);
+    border-color: var(--ag-primary-soft-strong) !important;
+    box-shadow: 0 12px 28px -10px var(--ag-focus-ring), var(--ag-surface-shadow) !important;
+  }`);
+    }
+
+    if (config.layout.buttonMicroInteractions) {
+      motionBlocks.push(`${scopeSelectors(root, 'primaryButton', ':hover')},
+  ${scopeSelectors(root, 'secondaryButton', ':hover')} {
+    transform: translateY(-1px);
+  }
+  ${scopeSelectors(root, 'primaryButton', ':active')},
+  ${scopeSelectors(root, 'secondaryButton', ':active')} {
+    transform: scale(0.98);
+  }`);
+    }
+
+    if (config.layout.navHoverSlide) {
+      motionBlocks.push(`${scopeSelectors(root, 'navItem', ':hover')} {
+    transform: translateX(3px);
+  }`);
+    }
+
+    if (config.layout.routeTransitions) {
+      motionBlocks.push(`${scopeSelectors(root, 'dashboardMain')},
+  ${scopeSelectors(root, 'cardSurface')} {
+    animation: adiosFadeSlideIn var(--ag-motion-base) var(--ag-motion-ease) both;
+  }`);
+    }
+
+    if (motionBlocks.length > 0) {
+      const keyframes = config.layout.routeTransitions
+        ? `@keyframes adiosFadeSlideIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}\n`
+        : '';
+      sections.push(`${keyframes}@media (prefers-reduced-motion: no-preference) {
+  ${motionBlocks.join('\n  ')}
+}`);
+    }
+  }
+
+  // 10b. Ambient Shimmer (Motion-safe)
   if (config.layout.ambientShimmer) {
     sections.push(`@keyframes adiosShimmer {
   0% { background-position: -180% 0; }

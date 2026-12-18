@@ -1564,4 +1564,69 @@ describe('Controller lifecycle: narrow observer, destroy, and source-scoped regi
     expect(convLink2.style.order).toBe('5');
     expect(convTitle1.textContent).toBe('Renamed Inbox');
   });
+
+  it('registers HighRise/NaiveUI primitives, emits dark-canvas control tokens, and deduplicates shared controls in P3 bundles', () => {
+    const expectedParts = [
+      'secondaryButton',
+      'inputField',
+      'selectControl',
+      'checkboxControl',
+      'badgeTag',
+      'dropdownSurface',
+      'cardHeader',
+      'highriseProvider',
+    ] as const;
+
+    for (const part of expectedParts) {
+      expect(GHL_SELECTORS[part].surfaces.length).toBeGreaterThan(0);
+    }
+
+    const darkCfg = createDefaultThemeConfig();
+    darkCfg.id = 'dark-agency';
+    darkCfg.palette.canvasBg = '#0F172A';
+    const tokens = computeThemeTokens(darkCfg);
+    expect(tokens.canvasIsDark).toBe(true);
+    expect(tokens.textPrimary).toBe('#F8FAFC');
+    expect(tokens.controlBg).not.toBe('#FFFFFF');
+
+    const singleOut = compileTheme(darkCfg, { compact: false });
+    expect(singleOut.css).toContain('--ag-control-bg:');
+    expect(singleOut.css).toContain('--ag-control-border:');
+    expect(singleOut.css).toContain('--ag-focus-ring:');
+    expect(singleOut.css).toContain('html[data-ag-theme="dark-agency"] .hr-button--default-type');
+    expect(singleOut.css).toContain('html[data-ag-theme="dark-agency"] .hr-config-provider');
+
+    const secondCfg = createDefaultThemeConfig();
+    secondCfg.id = 'light-agency';
+    secondCfg.targeting.mode = 'single';
+    secondCfg.targeting.locationId = 'LOC_LIGHT';
+    const bundleOut = compileThemeBundle([darkCfg, secondCfg], { compact: false });
+    expect(bundleOut.css).toContain(
+      ':is(html[data-ag-theme="dark-agency"], html[data-ag-theme="light-agency"]) .hr-config-provider'
+    );
+  });
+
+  it('gates Motion & Transition Effects on motionPreset and prefers-reduced-motion', () => {
+    const noMotionCfg = createDefaultThemeConfig();
+    noMotionCfg.id = 'no-motion';
+    noMotionCfg.layout.motionPreset = 'none';
+    const noMotionCss = compileTheme(noMotionCfg, { compact: false }).css;
+    expect(noMotionCss).toContain('--ag-motion-fast: 0ms;');
+    expect(noMotionCss).not.toContain('@keyframes adiosFadeSlideIn');
+    expect(noMotionCss).not.toContain('translateY(-2px)');
+
+    const smoothCfg = createDefaultThemeConfig();
+    smoothCfg.id = 'smooth-motion';
+    smoothCfg.layout.motionPreset = 'smooth';
+    smoothCfg.layout.cardHoverLift = true;
+    smoothCfg.layout.routeTransitions = true;
+    smoothCfg.layout.buttonMicroInteractions = true;
+    smoothCfg.layout.navHoverSlide = true;
+    const smoothCss = compileTheme(smoothCfg, { compact: false }).css;
+    expect(smoothCss).toContain('@keyframes adiosFadeSlideIn');
+    expect(smoothCss).toContain('@media (prefers-reduced-motion: no-preference)');
+    expect(smoothCss).toContain('translateY(-2px)');
+    expect(smoothCss).toContain('translateX(3px)');
+    expect(smoothCss).toContain('scale(0.98)');
+  });
 });

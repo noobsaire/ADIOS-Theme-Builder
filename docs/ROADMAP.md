@@ -13,6 +13,7 @@ Prioritized engineering backlog maintained alongside the repository guidance in 
 | **P5** | #5 Narrow `MutationObserver`, PatchManager, Flyouts & lifecycle | **Done** (`PatchManager` restore, `FlyoutManager`, narrowed `#sidebar-v2`/`.hl_header` observer, `destroy()`, source-scoped `register()`) | `src/engine/compileJs.ts`, `src/engine/compileHostedJs.ts` |
 | **P6** | #6 Fix `detectLayout()` Classic-as-modern misclassification | **Done** (`detectLayout()` and `data-ag-layout` deleted; Classic shell only) | `src/engine/compileJs.ts`, `src/components/preview/` |
 | **P7** | #7 Documentation refresh | **Done** (`README.md`, `docs/STATUS.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`) | `README.md`, `docs/` |
+| **P8** | Shared HighRise/NaiveUI primitives, dark-canvas auto-adapt & Motion Studio | **Done** (8 shared `.hr-*`/`.n-*` primitives, `--ag-control-*`/`--ag-focus-ring` auto-adapt, `motionPreset` + 4 GPU-composited effects) | `src/engine/ghlSelectors.ts`, `src/engine/colorEngine.ts`, `src/engine/schema.ts`, `src/engine/compileCss.ts`, `src/components/sections/LayoutSection.tsx` |
 
 ---
 
@@ -62,16 +63,16 @@ Every change touching `src/engine/` or `src/components/preview/` must satisfy th
 - No GHL selectors added outside `src/engine/ghlSelectors.ts`.
 - Report compact production payload delta against the `a71cb7d` baseline:
 
-| Metric | Baseline (`a71cb7d`) | Pre-P3 baseline (2026-12-18) | Current post-P3 | Delta |
-| --- | --- | --- | --- |
-| Single-theme CSS (compact) | `~43 KB` | `14,585 B` (AD-IOS Crisp) | `14,585 B` | `0 B` |
-| Single-theme CSS rules (`{` blocks) | `79` | `45` | `45` | `0` |
-| Single-theme `!important` declarations | `137` | `67` | `67` | `0` |
-| Single-theme `:has()` selectors | `26` | `1` | `1` | `0` |
+| Metric | Baseline (`a71cb7d`) | Pre-P3 baseline (2026-12-18) | Post-P3 | Current (post-P8) |
+| --- | --- | --- | --- | --- |
+| Single-theme CSS (compact) | `~43 KB` | `14,585 B` (AD-IOS Crisp) | `14,585 B` | `21,319 B` (`+6,734 B`) |
+| Single-theme CSS rules (`{` blocks) | `79` | `45` | `45` | `70` (`+25`) |
+| Single-theme `!important` declarations | `137` | `67` | `67` | `89` (`+22`) |
+| Single-theme `:has()` selectors | `26` | `1` | `1` | `1` (`0`) |
 | Hosted JS | `~35 KB` | Not remeasured (P3 changes CSS only) | Not remeasured | — |
-| 5-theme bundle CSS (compact) | — | `85,204 B` | `60,762 B` | `−24,442 B` (`−28.7%`) |
-| 5-theme bundle JS (compact) | — | `54,316 B` | `54,316 B` | `0 B` |
-| 5-theme bundle total (CSS + JS) | `~245 KB` | `139,520 B` | `115,078 B` | `−24,442 B` (`−17.5%`) |
-| 5-theme bundle CSS rules (`{` blocks) | — | `269` | `138` | `−131` (`−48.7%`) |
+| 5-theme bundle CSS (compact) | — | `85,204 B` | `60,762 B` | `76,843 B` (`+16,081 B` vs P3, `−8,361 B` vs pre-P3) |
+| 5-theme bundle JS (compact) | — | `54,316 B` | `54,316 B` | `60,030 B` (`+5,714 B`) |
+| 5-theme bundle total (CSS + JS) | `~245 KB` | `139,520 B` | `115,078 B` | `136,873 B` (`+21,795 B` vs P3, `−2,647 B` vs pre-P3) |
+| 5-theme bundle CSS rules (`{` blocks) | — | `269` | `138` | `170` (`+32`) |
 
 **Measurement method (2026-12-18):** `compileTheme()` / `compileThemeBundle()` with `compact: true`; UTF-8 byte counts from compiler stats. The single-theme sample is AD-IOS Crisp. The bundle uses the first five shipped templates (`TEMPLATES.slice(0, 5)`), with Crisp as the All Sub-Accounts base and the remaining four assigned distinct Single Location IDs. Rule counts are `{` characters in emitted compact CSS; `!important` and `:has()` counts are literal regex matches. These are source payload sizes, not gzip transfer sizes. The single-theme output is unchanged by P3.

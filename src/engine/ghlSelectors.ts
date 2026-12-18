@@ -15,6 +15,14 @@ export type GhlPartKey =
   | 'opportunityCard'
   | 'conversationsOutbound'
   | 'primaryButton'
+  | 'secondaryButton'
+  | 'inputField'
+  | 'selectControl'
+  | 'checkboxControl'
+  | 'badgeTag'
+  | 'dropdownSurface'
+  | 'cardHeader'
+  | 'highriseProvider'
   | 'loginRoot'
   | 'loginCard'
   | 'loginFooter'
@@ -181,6 +189,77 @@ export const GHL_SELECTORS: Record<GhlPartKey, GhlSelectorEntry> = {
       '.n-button--primary-type',
       '.hr-button--primary-type',
       '.hr-button--primary',
+    ],
+  },
+  secondaryButton: {
+    label: 'Secondary & Default Buttons',
+    description: 'Secondary, outline, and default action buttons in HighRise/NaiveUI surfaces.',
+    shell: [],
+    surfaces: [
+      '.hr-button--default-type',
+      '.hr-button--secondary',
+      '.n-button--default-type',
+    ],
+  },
+  inputField: {
+    label: 'Text Inputs & Search Fields',
+    description: 'HighRise text input wrappers and inner input elements.',
+    shell: [],
+    surfaces: [
+      '.hr-input',
+      '.hr-input__input-el',
+    ],
+  },
+  selectControl: {
+    label: 'Select & Dropdown Triggers',
+    description: 'HighRise/NaiveUI select and filter dropdown triggers.',
+    shell: [],
+    surfaces: [
+      '.hr-select .hr-base-selection',
+      '.hr-base-selection',
+    ],
+  },
+  checkboxControl: {
+    label: 'Checkbox Controls',
+    description: 'HighRise checkbox wrappers and boxes.',
+    shell: [],
+    surfaces: [
+      '.hr-checkbox',
+      '.hr-checkbox-box',
+    ],
+  },
+  badgeTag: {
+    label: 'Badges & Status Dots',
+    description: 'HighRise notification badges and status indicators.',
+    shell: [],
+    surfaces: [
+      '.hr-badge',
+      '.hr-badge--dot',
+    ],
+  },
+  dropdownSurface: {
+    label: 'Dropdown Menu Containers',
+    description: 'HighRise dropdown trigger and popover containers.',
+    shell: [],
+    surfaces: [
+      '.hr-dropdown__container',
+    ],
+  },
+  cardHeader: {
+    label: 'Card Headers & Content',
+    description: 'HighRise card header and content wrappers.',
+    shell: [],
+    surfaces: [
+      '.hr-card-header',
+      '.hr-card-content',
+    ],
+  },
+  highriseProvider: {
+    label: 'HighRise Config Provider',
+    description: 'Root HighRise/NaiveUI config provider hosting --n-* CSS custom properties.',
+    shell: [],
+    surfaces: [
+      '.hr-config-provider',
     ],
   },
   loginRoot: {
